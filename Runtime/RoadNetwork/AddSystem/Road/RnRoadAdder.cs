@@ -26,8 +26,6 @@ namespace PLATEAU.RoadNetwork.AddSystem
         /// <summary>
         /// Splineに沿って道路を拡張する。
         /// </summary>
-        /// <param name="targetRoad"></param>
-        /// <param name="spline"></param>
         private static void ExtendRoadAlongSpline(RoadEdgeInfo edgeInfo, Spline spline)
         {
             var road = edgeInfo.Edge.road.Roads[0];
@@ -36,9 +34,6 @@ namespace PLATEAU.RoadNetwork.AddSystem
 
             foreach (var lane in road.AllLanesWithMedian)
             {
-                // var oldEdgePoints = new List<RnPoint>();
-                // var newEdgePoints = new List<RnPoint>();
-                // int i = 0;
                 foreach (var way in new[] { lane.LeftWay, lane.RightWay })
                 {
                     if (!scannedLineStrings.Contains(way.LineString))
@@ -63,11 +58,6 @@ namespace PLATEAU.RoadNetwork.AddSystem
                 ExtendSideWalk(edgeInfo.LeftSideWalkEdge, spline, scannedLineStrings, road, true, edgeInfo.Edge.isPrev);
             if (edgeInfo.RightSideWalkEdge.SideWalk != null)
                 ExtendSideWalk(edgeInfo.RightSideWalkEdge, spline, scannedLineStrings, road, false, edgeInfo.Edge.isPrev);
-
-            //foreach (var way in GetAllWaysAlongRoad(road, isPrev))
-            //{
-            //    //ExtendPointsAlongSpline(way.Item2.LineString.Points, spline, way.Item1 ^ isPrev);
-            //}
         }
 
         private static void ExtendSideWalk(SideWalkEdgeInfo sideWalkEdgeInfo, Spline spline, HashSet<RnLineString> scannedLineStrings, RnRoad road, bool isLeft, bool isPrev)
@@ -106,7 +96,6 @@ namespace PLATEAU.RoadNetwork.AddSystem
                             insideWay.LineString.Points.Add(orderedLanePoints[index]);
                     }
                 }
-                //ExtendPointsAlongSpline(insideWay.LineString.Points, spline, sideWalkEdgeInfo.IsInsidePrev);
                 scannedLineStrings.Add(insideWay.LineString);
             }
 
@@ -133,6 +122,7 @@ namespace PLATEAU.RoadNetwork.AddSystem
         /// <summary>
         /// 交差点に道路を追加する
         /// </summary>
+        /// <param name="network">道路を足すネットワーク</param>
         /// <param name="edge"></param>
         /// <param name="spline"></param>
         /// <param name="addedRoad">足した道路のうち、交差点に併合されずに残ったもの</param>
@@ -250,11 +240,6 @@ namespace PLATEAU.RoadNetwork.AddSystem
                 else
                     points.Add(new RnPoint(point));
             }
-
-            //if (isReversed)
-            //    newEdgePoint = points.First();
-            //else
-            //    newEdgePoint = points.Last();
         }
 
         private static float EstimateOffset(Vector3 point, Spline spline, float t)
