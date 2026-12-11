@@ -10,7 +10,9 @@
         "PLATEAU.TestUtils",
         "PLATEAU.Editor",
         "libplateau",
-        "TestAssemblies"
+        "TestAssemblies",
+        "Unity.Splines",
+        "Unity.Mathematics"
     ],
     "includePlatforms": [
         "Editor"

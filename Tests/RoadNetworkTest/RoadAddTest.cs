@@ -1,0 +1,72 @@
+using NUnit.Framework;
+using PLATEAU.RoadNetwork.AddSystem;
+using PLATEAU.RoadNetwork.Structure;
+using PLATEAU.Util.GeoGraph;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Splines;
+
+namespace Tests.RoadNetworkTest
+{
+    public class RoadAddTest
+    {
+        [Test]
+        public void 終端に足したノットは足した順に並ぶ()
+        {
+            // さいたまのデータで、浮動小数の誤差により終端の手前に入った点の並び
+            var start = new Vector3(481.6f, 11.11f, 224.8f);
+            var points = new[]
+            {
+                new Vector3(481.7f, 10.67f, 228.8f), new Vector3(481.8f, 10.41f, 232.8f), new Vector3(482.0f, 10.24f, 236.9f),
+                new Vector3(482.1f, 10.13f, 240.9f), new Vector3(482.3f, 10.01f, 244.9f), new Vector3(483.2f, 9.84f, 249.0f),
+                new Vector3(484.1f, 9.99f, 253.0f), new Vector3(485.1f, 9.63f, 257.1f), new Vector3(486.0f, 9.54f, 261.2f),
+                new Vector3(486.9f, 9.44f, 265.3f),
+            };
+            var spline = new Spline();
+            var core = new SplineEditorCore(spline);
+            core.AddStartKnot(start, Vector3.forward);
+
+            foreach (var point in points)
+            {
+                core.AddKnotAtT(point, 1f);
+            }
+
+            var knots = Enumerable.Range(0, spline.Count).Select(i => (Vector3)spline[i].Position).ToList();
+            CollectionAssert.AreEqual(new[] { start }.Concat(points), knots);
+        }
+
+        /// <summary> 時計回りの四角形 (0,0)→(0,10)→(10,10)→(10,0) を、道路の切り口 (10,0)→(0,0) を split 本の辺に分けて交差点にする。 </summary>
+        private static RnIntersection CreateClockwiseDeadEndIntersection(int split)
+        {
+            var intersection = new RnIntersection();
+            for (var i = 0; i < split; i++)
+            {
+                var from = new Vector3(10f - 10f * i / split, 0f, 0f);
+                var to = new Vector3(10f - 10f * (i + 1) / split, 0f, 0f);
+                intersection.AddEdge(null, Way(from, to));
+            }
+
+            intersection.AddEdge(null, Way(new Vector3(0, 0, 0), new Vector3(0, 0, 10), new Vector3(10, 0, 10), new Vector3(10, 0, 0)));
+            return intersection;
+        }
+
+        private static RnWay Way(params Vector3[] vertices) =>
+            new RnWay(new RnLineString(vertices.Select(v => new RnPoint(v))));
+
+        private static bool IsClockwise(RnIntersection intersection) =>
+            GeoGraph2D.IsClockwise(intersection.Edges.SelectMany(e => e.Border.Vertices).Select(v => new Vector2(v.x, v.z)));
+
+        [TestCase(1, TestName = "道路の切り口が 1 本の辺のとき、時計回りのまま")]
+        [TestCase(2, TestName = "道路の切り口が 2 本の辺に分かれるとき、時計回りのまま")]
+        public void 行き止まりに置いた交差点を整列しても時計回りのまま(int split)
+        {
+            var intersection = CreateClockwiseDeadEndIntersection(split);
+            Assert.That(IsClockwise(intersection), Is.True);
+
+            intersection.Align();
+
+            Assert.That(IsClockwise(intersection), Is.True);
+        }
+    }
+}
