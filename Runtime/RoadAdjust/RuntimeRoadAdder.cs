@@ -97,12 +97,14 @@ namespace PLATEAU.RoadAdjust
     /// <summary>
     /// 道路ネットワークに、アプリの実行中に道路と交差点を足すための公開窓口です。
     /// 書き換えるのはネットワークのデータだけです。メッシュの作り直しと生成物の破棄は、呼び出し側で <see cref="RuntimeRoadReproducer"/> などを使って行います。
+    /// 起点は作ったときのネットワークから探します。このクラスを通さずにネットワークを書き換えたときや、足す処理が例外で止まったときは、作り直してください。
     /// </summary>
     public sealed class RuntimeRoadAdder
     {
         private readonly RoadNetworkAddSystemContext context;
         private int generation;
         private IReadOnlyList<RoadAddAnchor> anchors;
+        private bool isBroken;
 
         /// <summary>
         /// 起点を探すためのスケルトンを、ネットワーク全体について作ります。
@@ -115,7 +117,14 @@ namespace PLATEAU.RoadAdjust
         }
 
         /// <summary> 今の起点の一覧です。 </summary>
-        public IReadOnlyList<RoadAddAnchor> Anchors => anchors ??= CreateAnchors();
+        public IReadOnlyList<RoadAddAnchor> Anchors
+        {
+            get
+            {
+                ThrowIfBroken();
+                return anchors ??= CreateAnchors();
+            }
+        }
 
         /// <summary>
         /// 行き止まりの端を延ばします。延ばした道路の GmlID は元のままです。
@@ -126,13 +135,14 @@ namespace PLATEAU.RoadAdjust
         {
             ValidateAnchor(deadEnd, RoadAddAnchorKind.DeadEnd, nameof(deadEnd));
             ValidatePoints(points);
-            InvalidateAnchors();
-
-            var edge = deadEnd.DeadEnd;
-            var road = RnRoadAdder.ExtendRoad(edge, CreateSpline(edge.center, edge.forward, points));
-            var changed = new List<RnRoadBase> { road };
-            context.RefreshAfterRoadAdded(changed);
-            return new RoadAddResult(changed, Array.Empty<RnRoadBase>(), road, null);
+            return Mutate(() =>
+            {
+                var edge = deadEnd.DeadEnd;
+                var road = RnRoadAdder.ExtendRoad(edge, CreateSpline(edge.center, edge.forward, points));
+                var changed = new List<RnRoadBase> { road };
+                context.RefreshAfterRoadAdded(changed);
+                return new RoadAddResult(changed, Array.Empty<RnRoadBase>(), road, null);
+            });
         }
 
         /// <summary>
@@ -146,14 +156,15 @@ namespace PLATEAU.RoadAdjust
             ValidateAnchor(intersectionEdge, RoadAddAnchorKind.IntersectionEdge, nameof(intersectionEdge));
             ValidatePoints(points);
             ValidateGmlId(newRoadGmlId, nameof(newRoadGmlId));
-            InvalidateAnchors();
-
-            var edge = intersectionEdge.IntersectionEdge;
-            var changed = RnRoadAdder.AddRoadAlongSpline(context.RoadNetwork, edge, CreateSpline(edge.center, edge.forward, points), out var road);
-            // 交差点側の端を交差点へ併合したあとに付ける。先に付けると交差点にも写る。
-            road.AddTarget(null, new RnCityObjectGroupKey(newRoadGmlId));
-            context.RefreshAfterRoadAdded(changed);
-            return new RoadAddResult(changed, Array.Empty<RnRoadBase>(), road, null);
+            return Mutate(() =>
+            {
+                var edge = intersectionEdge.IntersectionEdge;
+                var changed = RnRoadAdder.AddRoadAlongSpline(context.RoadNetwork, edge, CreateSpline(edge.center, edge.forward, points), out var road);
+                // 交差点側の端を交差点へ併合したあとに付ける。先に付けると交差点にも写る。
+                road.AddTarget(null, new RnCityObjectGroupKey(newRoadGmlId));
+                context.RefreshAfterRoadAdded(changed);
+                return new RoadAddResult(changed, Array.Empty<RnRoadBase>(), road, null);
+            });
         }
 
         /// <summary>
@@ -165,17 +176,18 @@ namespace PLATEAU.RoadAdjust
         {
             ValidateAnchor(deadEnd, RoadAddAnchorKind.DeadEnd, nameof(deadEnd));
             ValidateGmlId(newIntersectionGmlId, nameof(newIntersectionGmlId));
-            InvalidateAnchors();
+            return Mutate(() =>
+            {
+                var edge = deadEnd.DeadEnd;
+                var edgeInfo = new RnRoadEdgeMaker(edge.road.Roads[0]).Execute(edge);
+                var intersection = RnIntersectionAdder.AddIntersection(context.RoadNetwork, edgeInfo, TIntersectionType.None, out var road);
+                intersection.AddTarget(null, new RnCityObjectGroupKey(newIntersectionGmlId));
+                context.RefreshAfterIntersectionAdded(intersection, road);
 
-            var edge = deadEnd.DeadEnd;
-            var edgeInfo = new RnRoadEdgeMaker(edge.road.Roads[0]).Execute(edge);
-            var intersection = RnIntersectionAdder.AddIntersection(context.RoadNetwork, edgeInfo, TIntersectionType.None, out var road);
-            intersection.AddTarget(null, new RnCityObjectGroupKey(newIntersectionGmlId));
-            context.RefreshAfterIntersectionAdded(intersection, road);
-
-            var changed = intersection.GetNeighborRoads().Distinct().Append(intersection).ToList();
-            var removed = context.RoadNetwork.Roads.Contains(road) ? Array.Empty<RnRoadBase>() : new RnRoadBase[] { road };
-            return new RoadAddResult(changed, removed, null, intersection);
+                var changed = intersection.GetNeighborRoads().Distinct().Append(intersection).ToList();
+                var removed = context.RoadNetwork.Roads.Contains(road) ? Array.Empty<RnRoadBase>() : new RnRoadBase[] { road };
+                return new RoadAddResult(changed, removed, null, intersection);
+            });
         }
 
         private IReadOnlyList<RoadAddAnchor> CreateAnchors()
@@ -190,15 +202,31 @@ namespace PLATEAU.RoadAdjust
             return deadEnds.Concat(intersectionEdges).ToList();
         }
 
-        // 足す処理が途中で失敗してもネットワークは書き換わっているので、書き換える前に古い起点を使えなくする。
-        private void InvalidateAnchors()
+        // 足すと起点が変わるので、前の起点を使えなくする。途中で失敗するとネットワークとスケルトンが食い違うので、このインスタンスごと使えなくする。
+        private RoadAddResult Mutate(Func<RoadAddResult> add)
         {
             generation++;
             anchors = null;
+            try
+            {
+                return add();
+            }
+            catch
+            {
+                isBroken = true;
+                throw;
+            }
+        }
+
+        private void ThrowIfBroken()
+        {
+            if (isBroken)
+                throw new InvalidOperationException("A previous add failed and the road network may be partially modified. Create a new RuntimeRoadAdder.");
         }
 
         private void ValidateAnchor(RoadAddAnchor anchor, RoadAddAnchorKind kind, string paramName)
         {
+            ThrowIfBroken();
             if (anchor.Owner != this || anchor.Generation != generation)
                 throw new ArgumentException("The anchor is not one of the current Anchors of this RuntimeRoadAdder.", paramName);
             if (anchor.Kind != kind)
