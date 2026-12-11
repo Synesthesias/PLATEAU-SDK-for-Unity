@@ -180,11 +180,11 @@ namespace PLATEAU.RoadNetwork.AddSystem
         public List<RnIntersectionSkeleton> Intersections { get; private set; }
         public List<RnRoadSkeleton> Roads { get; private set; }
 
-        public RoadNetworkSkeletonData(PLATEAURnStructureModel structureModel)
+        public RoadNetworkSkeletonData(RnModel roadNetwork)
         {
-            Roads = structureModel.RoadNetwork.Roads.Select(x => new RnRoadSkeleton(x)).ToList();
+            Roads = roadNetwork.Roads.Select(x => new RnRoadSkeleton(x)).ToList();
 
-            Intersections = structureModel.RoadNetwork.Intersections.Select(x => new RnIntersectionSkeleton(x)).ToList();
+            Intersections = roadNetwork.Intersections.Select(x => new RnIntersectionSkeleton(x)).ToList();
         }
 
         public void ReconstructIncludeNeighbors(RnRoadBase roadBase)
