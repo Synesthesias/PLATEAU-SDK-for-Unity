@@ -167,7 +167,6 @@ namespace PLATEAU.RoadNetwork.AddSystem
 
             // 逆側交差点を一時的に切り離す
             var oppositeIntersection = (RnIntersection)(isRoadPrev ? road.Next : road.Prev);
-            var oppositeIntersectionBorder = oppositeIntersection.Borders.FirstOrDefault(n => n.Road == road);
             if (isRoadPrev)
                 road.SetPrevNext(intersection, null);
             else
@@ -201,8 +200,7 @@ namespace PLATEAU.RoadNetwork.AddSystem
             else
                 centerRoad.SetPrevNext(oppositeIntersection, intersection);
 
-            if (oppositeIntersection != null)
-                oppositeIntersectionBorder.Road = centerRoad;
+            oppositeIntersection?.ReplaceNeighbor(road, centerRoad);
 
             intersection.ClearTargets();
         }
