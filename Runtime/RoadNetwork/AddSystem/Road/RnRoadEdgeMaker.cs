@@ -111,7 +111,7 @@ namespace PLATEAU.RoadNetwork.AddSystem
             sideWalkEdgeAligner.Execute(road, rightSideWalk, scannedLineStrings, isRightInsidePrev, isRightOutsidePrev, isRightStartEdge, false, extensibleEdge.isPrev);
 
             var edgeInfo = new RoadEdgeInfo();
-            edgeInfo.Edge = RnRoadSkeleton.FindExtensibleEdge(extensibleEdge.road, RnRoadSkeleton.CreateCenterSpline(extensibleEdge.road)).First();
+            edgeInfo.Edge = RnRoadSkeleton.FindExtensibleEdge(extensibleEdge.road, RnRoadSkeleton.CreateCenterSpline(extensibleEdge.road)).First(e => e.isPrev == extensibleEdge.isPrev);
 
             if (leftSideWalk != null)
                 edgeInfo.LeftSideWalkEdge = new SideWalkEdgeInfo
