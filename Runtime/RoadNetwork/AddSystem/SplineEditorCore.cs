@@ -110,6 +110,13 @@ namespace PLATEAU.RoadNetwork.AddSystem
             
             normalizedT = Mathf.Clamp01(normalizedT);
 
+            // 区間の長さを足し合わせると浮動小数の誤差で全長を超えることがあり、終端が最後の区間の途中と判定されてノットが最後の手前に入るため、長さを比べずに返す。
+            if (normalizedT >= 1f)
+            {
+                index = count - 1;
+                return true;
+            }
+
             float totalLength = spline.GetLength();
             float targetDistance = totalLength * normalizedT;
 
@@ -128,7 +135,7 @@ namespace PLATEAU.RoadNetwork.AddSystem
                 accumulated += segmentLength;
             }
             
-            // t=1.0の場合はここにくる
+            // 誤差で最後の区間まで超えなかった場合はここにくる
             index = spline.Count - 1;
             return true;
         }
