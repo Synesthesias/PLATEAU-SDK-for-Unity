@@ -44,8 +44,7 @@ namespace PLATEAU.Editor.RoadNetwork.EditingSystemSubMod
             IsCreatingSpline = true;
             fixedY = startPoint.y;
 
-            currentCore.AddKnotAtT(startPoint, 0f);
-            currentCore.SetStartPointConstraint(true, startPoint, startPoint + Vector3.Cross(Vector3.up, startTangent).normalized * 0.01f);
+            currentCore.AddStartKnot(startPoint, startTangent);
         }
 
         public void HandleSceneGUI()
