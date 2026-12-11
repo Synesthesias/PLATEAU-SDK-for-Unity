@@ -2,7 +2,7 @@
 using UnityEngine;
 using UnityEngine.Splines;
 
-namespace PLATEAU.Editor.RoadNetwork.EditingSystemSubMod
+namespace PLATEAU.RoadNetwork.AddSystem
 {
     /// <summary>
     /// スプライン編集のコア実装。エディタ非依存の部分のみ分離
