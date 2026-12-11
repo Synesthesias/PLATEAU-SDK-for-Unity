@@ -720,9 +720,8 @@ namespace PLATEAU.RoadNetwork.Structure
             }
 
             // 時計回りになるように整列
-            // 辺が 2 本以下だと各辺の始点だけでは面積が 0 になり向きを判定できないため、輪郭のすべての点で判定する
-            var outline = edges.Count >= 3 ? edges.Select(e => e.Border[0]) : edges.SelectMany(e => e.Border.Vertices);
-            if (GeoGraph2D.IsClockwise(outline.Select(v => v.ToVector2(RnModel.Plane))) == false)
+            // 各辺の始点だけでは、行き止まりに置いた交差点のように始点が道路の切り口に一直線に並ぶと面積が 0 になり向きを判定できないため、輪郭のすべての点で判定する
+            if (GeoGraph2D.IsClockwise(edges.SelectMany(e => e.Border.Vertices).Select(v => v.ToVector2(RnModel.Plane))) == false)
             {
                 foreach (var e in edges)
                     e.Border.Reverse(true);
