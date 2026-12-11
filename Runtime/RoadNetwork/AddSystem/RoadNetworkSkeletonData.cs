@@ -5,7 +5,7 @@ using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Splines;
 
-namespace PLATEAU.RoadNetwork
+namespace PLATEAU.RoadNetwork.AddSystem
 {
     internal struct ExtensibleRoadEdge
     {

@@ -1,7 +1,6 @@
-﻿using PLATEAU.RoadNetwork;
-using PLATEAU.RoadNetwork.Structure;
+﻿using PLATEAU.RoadNetwork.Structure;
 
-namespace PLATEAU.Editor.RoadNetwork
+namespace PLATEAU.RoadNetwork.AddSystem
 {
     internal class RoadNetworkAddSystemContext
     {
