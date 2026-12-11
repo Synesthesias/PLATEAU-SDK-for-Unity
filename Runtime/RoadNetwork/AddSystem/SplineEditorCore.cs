@@ -55,6 +55,15 @@ namespace PLATEAU.RoadNetwork.AddSystem
             UpdateTangentModes();
         }
 
+        /// <summary>
+        /// 始点ノットを置き、始点での向きを固定する
+        /// </summary>
+        public void AddStartKnot(Vector3 position, Vector3 forward)
+        {
+            AddKnotAtT(position, 0f);
+            SetStartPointConstraint(true, position, position + Vector3.Cross(Vector3.up, forward).normalized * 0.01f);
+        }
+
         public int GetKnotCount()
         {
             return Spline != null ? Spline.Count : 0;
