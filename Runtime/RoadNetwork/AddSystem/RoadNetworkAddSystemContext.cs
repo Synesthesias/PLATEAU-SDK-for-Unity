@@ -1,5 +1,6 @@
 ﻿using PLATEAU.RoadNetwork.Structure;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace PLATEAU.RoadNetwork.AddSystem
 {
@@ -33,10 +34,14 @@ namespace PLATEAU.RoadNetwork.AddSystem
         /// <summary>
         /// 交差点を置いたあとに、スケルトンを作り直す
         /// </summary>
-        public void RefreshAfterIntersectionAdded(RnIntersection intersection, RnRoad removedRoad)
+        public void RefreshAfterIntersectionAdded(RnIntersection intersection, RnRoad slicedRoad)
         {
+            // 道路が短くて切り分けられないと併合が走らず、トラックが作られないため
+            intersection.BuildTracks();
             SkeletonData.ReconstructIncludeNeighbors(intersection);
-            SkeletonData.Roads.RemoveAll(s => s.Road == removedRoad);
+            // 切り分けた元の道路は、交差点の手前の道路として残ることがある
+            if (!RoadNetwork.Roads.Contains(slicedRoad))
+                SkeletonData.Roads.RemoveAll(s => s.Road == slicedRoad);
         }
     }
 }
