@@ -68,5 +68,22 @@ namespace Tests.RoadNetworkTest
 
             Assert.That(IsClockwise(intersection), Is.True);
         }
+
+        [Test]
+        public void 輪郭が自己交差していても各辺の始点で決まる向きを変えない()
+        {
+            // 各辺の始点は時計回りの四角形。最後の辺が四角形より大きい輪を逆向きに描いて自己交差するので、輪郭のすべての点では反時計回りになる
+            var intersection = new RnIntersection();
+            intersection.AddEdge(null, Way(new Vector3(0, 0, 0), new Vector3(0, 0, 10)));
+            intersection.AddEdge(null, Way(new Vector3(0, 0, 10), new Vector3(10, 0, 10)));
+            intersection.AddEdge(null, Way(new Vector3(10, 0, 10), new Vector3(10, 0, 0)));
+            intersection.AddEdge(null, Way(new Vector3(10, 0, 0), new Vector3(-10, 0, -20), new Vector3(30, 0, -20), new Vector3(0, 0, 0)));
+            Assert.That(IsClockwise(intersection), Is.False);
+
+            intersection.Align();
+
+            var starts = intersection.Edges.Select(e => new Vector2(e.Border[0].x, e.Border[0].z));
+            Assert.That(GeoGraph2D.IsClockwise(starts), Is.True);
+        }
     }
 }

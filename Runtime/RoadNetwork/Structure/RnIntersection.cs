@@ -285,6 +285,9 @@ namespace PLATEAU.RoadNetwork.Structure
         // 交差点の外形情報. 時計回り/反時計回りかは保証されていないが, 連結はしている
         private List<RnIntersectionEdge> edges = new List<RnIntersectionEdge>();
 
+        // 各辺の始点で囲んだ面積がこれ未満なら, 始点が一直線に並んでいるとみなす
+        private const float MinWindingAreaSqrMeter = 0.01f;
+
         // 信号制御器
         public TrafficSignalLightController SignalController { get; set; } = null;
 
@@ -720,8 +723,7 @@ namespace PLATEAU.RoadNetwork.Structure
             }
 
             // 時計回りになるように整列
-            // 各辺の始点だけでは、行き止まりに置いた交差点のように始点が道路の切り口に一直線に並ぶと面積が 0 になり向きを判定できないため、輪郭のすべての点で判定する
-            if (GeoGraph2D.IsClockwise(edges.SelectMany(e => e.Border.Vertices).Select(v => v.ToVector2(RnModel.Plane))) == false)
+            if (GeoGraph2D.IsClockwise(GetWindingOutline()) == false)
             {
                 foreach (var e in edges)
                     e.Border.Reverse(true);
@@ -733,6 +735,25 @@ namespace PLATEAU.RoadNetwork.Structure
             {
                 AlignEdgeNormal(e);
             }
+        }
+
+        /// <summary>
+        /// 時計回りの判定に使う点. ふだんは各辺の始点を使う.
+        /// 行き止まりに置いた交差点のように始点が道路の切り口に一直線に並ぶと, 面積が 0 になり向きを判定できないので, そのときだけ輪郭のすべての点を使う.
+        /// 常にすべての点を使わないのは, 輪郭が自己交差している交差点で判定が変わるため.
+        /// </summary>
+        private List<Vector2> GetWindingOutline()
+        {
+            var starts = edges.Select(e => e.Border[0].ToVector2(RnModel.Plane)).ToList();
+            if (starts.Count == 0)
+                return starts;
+
+            // 座標が大きいと外積の打ち消しで誤差が出るので, 最初の点からの位置で面積を測る
+            var origin = starts[0];
+            if (GeoGraph2D.CalcPolygonArea(starts, v => v - origin) >= MinWindingAreaSqrMeter)
+                return starts;
+
+            return edges.SelectMany(e => e.Border.Vertices).Select(v => v.ToVector2(RnModel.Plane)).ToList();
         }
 
         // #NOTE : RnRoad.TryMerge2NeighborIntersectionで, 交差点の境界線が連続していると
