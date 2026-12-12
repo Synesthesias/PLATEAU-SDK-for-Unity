@@ -108,6 +108,7 @@ namespace PLATEAU.RoadAdjust
 
         /// <summary>
         /// 起点を探すためのスケルトンを、ネットワーク全体について作ります。
+        /// このとき全道路で RnRoadGroup を作るため、道路の向きがそろえ直されます。
         /// </summary>
         public RuntimeRoadAdder(RnModel model)
         {
