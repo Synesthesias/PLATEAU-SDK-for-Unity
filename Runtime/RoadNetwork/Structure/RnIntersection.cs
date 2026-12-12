@@ -285,7 +285,7 @@ namespace PLATEAU.RoadNetwork.Structure
         // 交差点の外形情報. 時計回り/反時計回りかは保証されていないが, 連結はしている
         private List<RnIntersectionEdge> edges = new List<RnIntersectionEdge>();
 
-        // 各辺の始点がどれも, 最初の始点とそこから最も離れた始点を結ぶ直線からこの距離（m）未満なら, 一直線に並んでいるとみなす
+        // 各辺の始点がどれも, 始点の重心を通り始点の並ぶ向きに引いた直線からこの距離（m）未満なら, 一直線に並んでいるとみなす
         private const float MinWindingOffsetMeter = 0.01f;
 
         // 信号制御器
@@ -758,19 +758,37 @@ namespace PLATEAU.RoadNetwork.Structure
         }
 
         /// <summary>
-        /// 点がどれも, 最初の点とそこから最も離れた点を結ぶ直線から <see cref="MinWindingOffsetMeter"/> 未満にあるか.
+        /// 点がどれも, 点の重心を通り点の並ぶ向き（主軸）に引いた直線から <see cref="MinWindingOffsetMeter"/> 未満にあるか.
         /// 面積で判定しないのは, 小さくても向きのある輪郭を一直線と取り違えないため.
+        /// 基準の直線を点の並び順で決めないのは, 整列で辺の順が逆になっても同じ結果にして, 整列のたびに向きが入れ替わらないようにするため.
         /// </summary>
         private static bool IsNearlyCollinear(IReadOnlyList<Vector2> points)
         {
-            var first = points[0];
-            var farthest = points.OrderByDescending(p => (p - first).sqrMagnitude).First();
-            var direction = farthest - first;
-            if (direction.sqrMagnitude < MinWindingOffsetMeter * MinWindingOffsetMeter)
-                return true;
+            double cx = 0, cy = 0;
+            foreach (var p in points)
+            {
+                cx += p.x;
+                cy += p.y;
+            }
 
-            direction.Normalize();
-            return points.All(p => Mathf.Abs(Vector2Ex.Cross(direction, p - first)) < MinWindingOffsetMeter);
+            cx /= points.Count;
+            cy /= points.Count;
+
+            double sxx = 0, sxy = 0, syy = 0;
+            foreach (var p in points)
+            {
+                var dx = p.x - cx;
+                var dy = p.y - cy;
+                sxx += dx * dx;
+                sxy += dx * dy;
+                syy += dy * dy;
+            }
+
+            // 主軸に直交する向き
+            var angle = 0.5 * Math.Atan2(2 * sxy, sxx - syy);
+            var nx = -Math.Sin(angle);
+            var ny = Math.Cos(angle);
+            return points.All(p => Math.Abs((p.x - cx) * nx + (p.y - cy) * ny) < MinWindingOffsetMeter);
         }
 
         // #NOTE : RnRoad.TryMerge2NeighborIntersectionで, 交差点の境界線が連続していると

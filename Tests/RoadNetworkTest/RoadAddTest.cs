@@ -82,6 +82,24 @@ namespace Tests.RoadNetworkTest
             Assert.That(IsClockwise(intersection), Is.True);
         }
 
+        [TestCase(-0.004f, TestName = "始点がほぼ一直線で、最初の始点から同じ距離に始点が 2 つあっても、整列を繰り返して向きが入れ替わらない")]
+        [TestCase(-0.003f, TestName = "始点がほぼ一直線のとき、整列を繰り返して向きが入れ替わらない")]
+        public void 整列を繰り返しても向きが入れ替わらない(float lastStartZ)
+        {
+            // 始点は (0,0)・(10,0.004)・(5,0.009)・(10,lastStartZ) で、どれも x 軸から 1 cm 未満。最後の辺が大きい輪を描く
+            var intersection = new RnIntersection();
+            intersection.AddEdge(null, Way(new Vector3(0, 0, 0), new Vector3(10, 0, 0.004f)));
+            intersection.AddEdge(null, Way(new Vector3(10, 0, 0.004f), new Vector3(5, 0, 0.009f)));
+            intersection.AddEdge(null, Way(new Vector3(5, 0, 0.009f), new Vector3(10, 0, lastStartZ)));
+            intersection.AddEdge(null, Way(new Vector3(10, 0, lastStartZ), new Vector3(-10, 0, -20), new Vector3(30, 0, -20), new Vector3(0, 0, 0)));
+
+            intersection.Align();
+            var once = intersection.Edges.Select(e => e.Border[0]).ToList();
+            intersection.Align();
+
+            CollectionAssert.AreEqual(once, intersection.Edges.Select(e => e.Border[0]).ToList());
+        }
+
         [TestCase(1f, TestName = "輪郭が自己交差していても各辺の始点で決まる向きを変えない")]
         [TestCase(1f / 128f, TestName = "面積の小さい自己交差した輪郭でも各辺の始点で決まる向きを変えない")]
         public void 輪郭が自己交差していても各辺の始点で決まる向きを変えない(float scale)
