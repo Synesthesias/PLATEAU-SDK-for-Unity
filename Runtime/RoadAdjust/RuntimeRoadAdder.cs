@@ -70,7 +70,7 @@ namespace PLATEAU.RoadAdjust
     /// <summary> <see cref="RuntimeRoadAdder"/> で道路を足した結果です。 </summary>
     public sealed class RoadAddResult
     {
-        /// <summary> メッシュを作り直す道路と交差点です。足したものと、形の変わった既存のものを含みます。 </summary>
+        /// <summary> メッシュを作り直す道路と交差点です。足したものと、形や矢印の変わる既存のものを含みます。 </summary>
         public IReadOnlyList<RnRoadBase> Changed { get; }
 
         /// <summary>
@@ -160,10 +160,16 @@ namespace PLATEAU.RoadAdjust
             return Mutate(() =>
             {
                 var edge = intersectionEdge.IntersectionEdge;
-                var changed = RnRoadAdder.AddRoadAlongSpline(context.RoadNetwork, edge, CreateSpline(edge.center, edge.forward, points), out var road);
+                var added = RnRoadAdder.AddRoadAlongSpline(context.RoadNetwork, edge, CreateSpline(edge.center, edge.forward, points), out var road);
                 // 交差点側の端を交差点へ併合したあとに付ける。先に付けると交差点にも写る。
                 road.AddTarget(null, new RnCityObjectGroupKey(newRoadGmlId));
-                context.RefreshAfterRoadAdded(changed);
+                context.RefreshAfterRoadAdded(added);
+                // 交差点のトラックが増えると、つながる既存の道路の矢印も変わるため、作り直す対象に入れる
+                var changed = added
+                    .Concat(added.OfType<RnIntersection>().SelectMany(i => i.GetNeighborRoads()))
+                    .Where(r => r != null)
+                    .Distinct()
+                    .ToList();
                 return new RoadAddResult(changed, Array.Empty<RnRoadBase>(), road, null);
             });
         }
