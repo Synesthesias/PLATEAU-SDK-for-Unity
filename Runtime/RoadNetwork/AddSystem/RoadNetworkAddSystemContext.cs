@@ -32,7 +32,7 @@ namespace PLATEAU.RoadNetwork.AddSystem
         }
 
         /// <summary>
-        /// 交差点を置いたあとに、スケルトンを作り直す
+        /// 交差点を置いたあとに、交差点のトラックとスケルトンを作り直す
         /// </summary>
         public void RefreshAfterIntersectionAdded(RnIntersection intersection, RnRoad slicedRoad)
         {
