@@ -2,6 +2,7 @@ using NUnit.Framework;
 using PLATEAU.RoadNetwork.AddSystem;
 using PLATEAU.RoadNetwork.Structure;
 using PLATEAU.Util.GeoGraph;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -34,6 +35,18 @@ namespace Tests.RoadNetworkTest
 
             var knots = Enumerable.Range(0, spline.Count).Select(i => (Vector3)spline[i].Position).ToList();
             CollectionAssert.AreEqual(new[] { start }.Concat(points), knots);
+        }
+
+        [Test]
+        public void ノットのあるスプラインには始点ノットを置けない()
+        {
+            var spline = new Spline();
+            var core = new SplineEditorCore(spline);
+            core.AddStartKnot(Vector3.zero, Vector3.forward);
+
+            Assert.Throws<InvalidOperationException>(() => core.AddStartKnot(new Vector3(0, 0, -5), Vector3.forward));
+            Assert.That(spline.Count, Is.EqualTo(1));
+            Assert.That((Vector3)spline[0].Position, Is.EqualTo(Vector3.zero));
         }
 
         /// <summary> 時計回りの四角形 (0,0)→(0,10)→(10,10)→(10,0) を、道路の切り口 (10,0)→(0,0) を split 本の辺に分けて交差点にする。 </summary>

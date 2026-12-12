@@ -1,4 +1,5 @@
-﻿using Unity.Mathematics;
+﻿using System;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Splines;
 
@@ -56,10 +57,13 @@ namespace PLATEAU.RoadNetwork.AddSystem
         }
 
         /// <summary>
-        /// 始点ノットを置き、始点での向きを固定する
+        /// 始点ノットを置き、始点での向きを固定する. ノットのないスプラインにだけ置ける
         /// </summary>
         public void AddStartKnot(Vector3 position, Vector3 forward)
         {
+            if (GetKnotCount() > 0)
+                throw new InvalidOperationException("始点ノットは、ノットのないスプラインにだけ置けます。");
+
             AddKnotAtT(position, 0f);
             SetStartPointConstraint(true, position, position + Vector3.Cross(Vector3.up, forward).normalized * 0.01f);
         }
