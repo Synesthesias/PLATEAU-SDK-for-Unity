@@ -285,8 +285,8 @@ namespace PLATEAU.RoadNetwork.Structure
         // 交差点の外形情報. 時計回り/反時計回りかは保証されていないが, 連結はしている
         private List<RnIntersectionEdge> edges = new List<RnIntersectionEdge>();
 
-        // 各辺の始点で囲んだ面積がこれ未満なら, 始点が一直線に並んでいるとみなす
-        private const float MinWindingAreaSqrMeter = 0.01f;
+        // 各辺の始点がどれも, 最初の始点とそこから最も離れた始点を結ぶ直線からこの距離（m）未満なら, 一直線に並んでいるとみなす
+        private const float MinWindingOffsetMeter = 0.01f;
 
         // 信号制御器
         public TrafficSignalLightController SignalController { get; set; } = null;
@@ -748,12 +748,29 @@ namespace PLATEAU.RoadNetwork.Structure
             if (starts.Count == 0)
                 return starts;
 
-            // 座標が大きいと外積の打ち消しで誤差が出るので, 最初の点からの位置で面積を測る
+            // 座標が大きいと外積の打ち消しで誤差が出るので, 最初の始点からの位置で判定する
             var origin = starts[0];
-            if (GeoGraph2D.CalcPolygonArea(starts, v => v - origin) >= MinWindingAreaSqrMeter)
+            starts = starts.Select(v => v - origin).ToList();
+            if (!IsNearlyCollinear(starts))
                 return starts;
 
-            return edges.SelectMany(e => e.Border.Vertices).Select(v => v.ToVector2(RnModel.Plane)).ToList();
+            return edges.SelectMany(e => e.Border.Vertices).Select(v => v.ToVector2(RnModel.Plane) - origin).ToList();
+        }
+
+        /// <summary>
+        /// 点がどれも, 最初の点とそこから最も離れた点を結ぶ直線から <see cref="MinWindingOffsetMeter"/> 未満にあるか.
+        /// 面積で判定しないのは, 小さくても向きのある輪郭を一直線と取り違えないため.
+        /// </summary>
+        private static bool IsNearlyCollinear(IReadOnlyList<Vector2> points)
+        {
+            var first = points[0];
+            var farthest = points.OrderByDescending(p => (p - first).sqrMagnitude).First();
+            var direction = farthest - first;
+            if (direction.sqrMagnitude < MinWindingOffsetMeter * MinWindingOffsetMeter)
+                return true;
+
+            direction.Normalize();
+            return points.All(p => Mathf.Abs(Vector2Ex.Cross(direction, p - first)) < MinWindingOffsetMeter);
         }
 
         // #NOTE : RnRoad.TryMerge2NeighborIntersectionで, 交差点の境界線が連続していると

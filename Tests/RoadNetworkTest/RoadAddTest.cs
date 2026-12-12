@@ -82,15 +82,18 @@ namespace Tests.RoadNetworkTest
             Assert.That(IsClockwise(intersection), Is.True);
         }
 
-        [Test]
-        public void 輪郭が自己交差していても各辺の始点で決まる向きを変えない()
+        [TestCase(1f, TestName = "輪郭が自己交差していても各辺の始点で決まる向きを変えない")]
+        [TestCase(1f / 128f, TestName = "面積の小さい自己交差した輪郭でも各辺の始点で決まる向きを変えない")]
+        public void 輪郭が自己交差していても各辺の始点で決まる向きを変えない(float scale)
         {
             // 各辺の始点は時計回りの四角形。最後の辺が四角形より大きい輪を逆向きに描いて自己交差するので、輪郭のすべての点では反時計回りになる
+            Vector3 P(float x, float z) => new Vector3(x * scale, 0f, z * scale);
+
             var intersection = new RnIntersection();
-            intersection.AddEdge(null, Way(new Vector3(0, 0, 0), new Vector3(0, 0, 10)));
-            intersection.AddEdge(null, Way(new Vector3(0, 0, 10), new Vector3(10, 0, 10)));
-            intersection.AddEdge(null, Way(new Vector3(10, 0, 10), new Vector3(10, 0, 0)));
-            intersection.AddEdge(null, Way(new Vector3(10, 0, 0), new Vector3(-10, 0, -20), new Vector3(30, 0, -20), new Vector3(0, 0, 0)));
+            intersection.AddEdge(null, Way(P(0, 0), P(0, 10)));
+            intersection.AddEdge(null, Way(P(0, 10), P(10, 10)));
+            intersection.AddEdge(null, Way(P(10, 10), P(10, 0)));
+            intersection.AddEdge(null, Way(P(10, 0), P(-10, -20), P(30, -20), P(0, 0)));
             Assert.That(IsClockwise(intersection), Is.False);
 
             intersection.Align();
