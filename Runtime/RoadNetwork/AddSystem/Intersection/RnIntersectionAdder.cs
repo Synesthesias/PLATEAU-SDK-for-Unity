@@ -90,15 +90,19 @@ namespace PLATEAU.RoadNetwork.AddSystem
             // より長い歩道エッジ長
             float longerSideWalkEdgeLength = Math.Max(leftSideWalkEdgeLength, rightSideWalkEdgeLength);
 
-            // 歩道の外側点を取得
+            // 歩道の外側点を取得。歩道がない側は、道路のその側の端に置く。
+            // firstPoint は交差点から見て右の端、lastPoint は左の端。道路の始点側では、道路の左右が交差点から見た左右と逆になる
+            var roadLeftEnd = isRoadPrev ? firstPoint : lastPoint;
+            var roadRightEnd = isRoadPrev ? lastPoint : firstPoint;
+            var roadRight = isRoadPrev ? -right : right;
             var leftSideWalkOuterPoint = edgeInfo.LeftSideWalkEdge.SideWalk == null
-                ? new RnPoint(firstPoint.Vertex + right * leftSideWalkEdgeLength)
+                ? new RnPoint(roadLeftEnd.Vertex - roadRight * leftSideWalkEdgeLength)
                 : (edgeInfo.LeftSideWalkEdge.IsOutsidePrev
                     ? edgeInfo.LeftSideWalkEdge.SideWalk.OutsideWay.LineString.Points.First()
                     : edgeInfo.LeftSideWalkEdge.SideWalk.OutsideWay.LineString.Points.Last());
 
             var rightSideWalkOuterPoint = edgeInfo.RightSideWalkEdge.SideWalk == null
-                ? new RnPoint(lastPoint.Vertex - right * rightSideWalkEdgeLength)
+                ? new RnPoint(roadRightEnd.Vertex + roadRight * rightSideWalkEdgeLength)
                 : (edgeInfo.RightSideWalkEdge.IsOutsidePrev
                     ? edgeInfo.RightSideWalkEdge.SideWalk.OutsideWay.LineString.Points.First()
                     : edgeInfo.RightSideWalkEdge.SideWalk.OutsideWay.LineString.Points.Last());

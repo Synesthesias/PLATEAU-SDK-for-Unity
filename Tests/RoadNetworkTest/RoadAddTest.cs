@@ -137,5 +137,33 @@ namespace Tests.RoadNetworkTest
             CollectionAssert.AreEqual(new[] { points[index], points[index + 1] }, edge.Border.Vertices.ToList());
             CollectionAssert.IsSubsetOf(points, intersection.Edges.SelectMany(e => e.Border.Vertices).ToList());
         }
+
+        [TestCase(true, TestName = "歩道のない道路の始点側の行き止まりに置く十字の交差点は、道路の正面に左右対称にできる")]
+        [TestCase(false, TestName = "歩道のない道路の終点側の行き止まりに置く十字の交差点は、道路の正面に左右対称にできる")]
+        public void 歩道のない行き止まりに置く十字の交差点は道路の正面にできる(bool isPrev)
+        {
+            // +z 向きの幅 8 m の道路。行き止まりの端は z = 0（始点側）と z = 40（終点側）
+            const float width = 8f;
+            var left = Enumerable.Range(0, 9).Select(i => new RnPoint(new Vector3(-width / 2, 0, i * 5f))).ToList();
+            var right = Enumerable.Range(0, 9).Select(i => new RnPoint(new Vector3(width / 2, 0, i * 5f))).ToList();
+            var road = new RnRoad();
+            road.AddMainLane(new RnLane(
+                new RnWay(new RnLineString(left)), new RnWay(new RnLineString(right)),
+                new RnWay(new RnLineString(new[] { left.First(), right.First() })), new RnWay(new RnLineString(new[] { left.Last(), right.Last() }))));
+            var center = isPrev ? Vector3.zero : new Vector3(0, 0, 40);
+            var forward = isPrev ? Vector3.back : Vector3.forward;
+            var edgeInfo = new RoadEdgeInfo { Edge = new ExtensibleRoadEdge(road.CreateRoadGroup(), isPrev, center, forward) };
+
+            var data = RnIntersectionAdder.CreateIntersectionGeometryData(edgeInfo);
+            var exterior = RnIntersectionAdder.CalcExteriorPoints(
+                data.Forward, data.Right, data.FirstPoint, data.LastPoint, data.BorderLength,
+                data.LeftSideWalkEdgeLength, data.RightSideWalkEdgeLength, data.LongerSideWalkEdgeLength,
+                data.LeftSideWalkOuterPoint, data.RightSideWalkOuterPoint, TIntersectionType.None);
+
+            // 十字は道路の両側へ 3 m ずつ張り出す
+            var lateral = exterior.Select(p => Vector3.Dot(p.Vertex - center, data.Right)).ToList();
+            Assert.That(lateral.Min(), Is.EqualTo(-(width / 2 + 3f)).Within(0.01f));
+            Assert.That(lateral.Max(), Is.EqualTo(width / 2 + 3f).Within(0.01f));
+        }
     }
 }
