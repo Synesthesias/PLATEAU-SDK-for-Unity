@@ -119,5 +119,23 @@ namespace Tests.RoadNetworkTest
             var starts = intersection.Edges.Select(e => new Vector2(e.Border[0].x, e.Border[0].z));
             Assert.That(GeoGraph2D.IsClockwise(starts), Is.True);
         }
+
+        [TestCase(0, TestName = "辺の最初の区間に道路をつなぐと、その区間だけが道路の境界になる")]
+        [TestCase(1, TestName = "辺の 2 番目の区間に道路をつなぐと、その区間だけが道路の境界になる")]
+        [TestCase(2, TestName = "辺の後半の区間に道路をつなぐと、その区間だけが道路の境界になる")]
+        [TestCase(3, TestName = "辺の最後の区間に道路をつなぐと、その区間だけが道路の境界になる")]
+        public void 道路をつなぐ区間だけを辺から切り出す(int index)
+        {
+            var points = new[] { new Vector3(0, 0, 0), new Vector3(0, 0, 10), new Vector3(10, 0, 10), new Vector3(10, 0, 0), new Vector3(5, 0, 0) };
+            var intersection = new RnIntersection();
+            intersection.AddEdge(null, Way(points));
+            intersection.AddEdge(null, Way(new Vector3(5, 0, 0), new Vector3(0, 0, 0)));
+            var edge = intersection.Edges[0];
+
+            new RnIntersectionEdgeMaker(intersection).Execute(edge, index);
+
+            CollectionAssert.AreEqual(new[] { points[index], points[index + 1] }, edge.Border.Vertices.ToList());
+            CollectionAssert.IsSubsetOf(points, intersection.Edges.SelectMany(e => e.Border.Vertices).ToList());
+        }
     }
 }
