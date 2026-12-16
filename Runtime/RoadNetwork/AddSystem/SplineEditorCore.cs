@@ -1,7 +1,11 @@
-﻿using Unity.Mathematics;
+﻿using System;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Splines;
 
+// TODO: 置き場所（Runtime/RoadNetwork/AddSystem）に合わせて名前空間を PLATEAU.RoadNetwork.AddSystem にする。
+//       このクラスは Editor から Runtime へ移したが、外部のコードからの参照を壊さないよう、移す前の名前空間のままにしている。
+//       名前空間を変えてよい破壊的変更の機会（メジャーバージョンの更新など）に変える。
 namespace PLATEAU.Editor.RoadNetwork.EditingSystemSubMod
 {
     /// <summary>
@@ -55,6 +59,18 @@ namespace PLATEAU.Editor.RoadNetwork.EditingSystemSubMod
             UpdateTangentModes();
         }
 
+        /// <summary>
+        /// 始点ノットを置き、始点での向きを固定する. ノットのないスプラインにだけ置ける
+        /// </summary>
+        public void AddStartKnot(Vector3 position, Vector3 forward)
+        {
+            if (GetKnotCount() > 0)
+                throw new InvalidOperationException("始点ノットは、ノットのないスプラインにだけ置けます。");
+
+            AddKnotAtT(position, 0f);
+            SetStartPointConstraint(true, position, position + Vector3.Cross(Vector3.up, forward).normalized * 0.01f);
+        }
+
         public int GetKnotCount()
         {
             return Spline != null ? Spline.Count : 0;
@@ -101,6 +117,13 @@ namespace PLATEAU.Editor.RoadNetwork.EditingSystemSubMod
             
             normalizedT = Mathf.Clamp01(normalizedT);
 
+            // 区間の長さを足し合わせると浮動小数の誤差で全長を超えることがあり、終端が最後の区間の途中と判定されてノットが最後の手前に入るため、長さを比べずに返す。
+            if (normalizedT >= 1f)
+            {
+                index = count - 1;
+                return true;
+            }
+
             float totalLength = spline.GetLength();
             float targetDistance = totalLength * normalizedT;
 
@@ -119,7 +142,7 @@ namespace PLATEAU.Editor.RoadNetwork.EditingSystemSubMod
                 accumulated += segmentLength;
             }
             
-            // t=1.0の場合はここにくる
+            // 誤差で最後の区間まで超えなかった場合はここにくる
             index = spline.Count - 1;
             return true;
         }

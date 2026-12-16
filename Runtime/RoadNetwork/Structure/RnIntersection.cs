@@ -285,6 +285,9 @@ namespace PLATEAU.RoadNetwork.Structure
         // 交差点の外形情報. 時計回り/反時計回りかは保証されていないが, 連結はしている
         private List<RnIntersectionEdge> edges = new List<RnIntersectionEdge>();
 
+        // 各辺の始点がどれも, 始点の重心を通り始点の並ぶ向きに引いた直線からこの距離（m）未満なら, 一直線に並んでいるとみなす
+        private const float MinWindingOffsetMeter = 0.01f;
+
         // 信号制御器
         public TrafficSignalLightController SignalController { get; set; } = null;
 
@@ -720,7 +723,7 @@ namespace PLATEAU.RoadNetwork.Structure
             }
 
             // 時計回りになるように整列
-            if (GeoGraph2D.IsClockwise(edges.Select(e => e.Border[0].ToVector2(RnModel.Plane))) == false)
+            if (GeoGraph2D.IsClockwise(GetWindingOutline()) == false)
             {
                 foreach (var e in edges)
                     e.Border.Reverse(true);
@@ -732,6 +735,60 @@ namespace PLATEAU.RoadNetwork.Structure
             {
                 AlignEdgeNormal(e);
             }
+        }
+
+        /// <summary>
+        /// 時計回りの判定に使う点. ふだんは各辺の始点を使う.
+        /// 行き止まりに置いた交差点のように始点が道路の切り口に一直線に並ぶと, 面積が 0 になり向きを判定できないので, そのときだけ輪郭のすべての点を使う.
+        /// 常にすべての点を使わないのは, 輪郭が自己交差している交差点で判定が変わるため.
+        /// </summary>
+        private List<Vector2> GetWindingOutline()
+        {
+            var starts = edges.Select(e => e.Border[0].ToVector2(RnModel.Plane)).ToList();
+            if (starts.Count == 0)
+                return starts;
+
+            // 座標が大きいと外積の打ち消しで誤差が出るので, 最初の始点からの位置で判定する
+            var origin = starts[0];
+            starts = starts.Select(v => v - origin).ToList();
+            if (!IsNearlyCollinear(starts))
+                return starts;
+
+            return edges.SelectMany(e => e.Border.Vertices).Select(v => v.ToVector2(RnModel.Plane) - origin).ToList();
+        }
+
+        /// <summary>
+        /// 点がどれも, 点の重心を通り点の並ぶ向き（主軸）に引いた直線から <see cref="MinWindingOffsetMeter"/> 未満にあるか.
+        /// 面積で判定しないのは, 小さくても向きのある輪郭を一直線と取り違えないため.
+        /// 基準の直線を点の並び順で決めないのは, 整列で辺の順が逆になっても同じ結果にして, 整列のたびに向きが入れ替わらないようにするため.
+        /// </summary>
+        private static bool IsNearlyCollinear(IReadOnlyList<Vector2> points)
+        {
+            double cx = 0, cy = 0;
+            foreach (var p in points)
+            {
+                cx += p.x;
+                cy += p.y;
+            }
+
+            cx /= points.Count;
+            cy /= points.Count;
+
+            double sxx = 0, sxy = 0, syy = 0;
+            foreach (var p in points)
+            {
+                var dx = p.x - cx;
+                var dy = p.y - cy;
+                sxx += dx * dx;
+                sxy += dx * dy;
+                syy += dy * dy;
+            }
+
+            // 主軸に直交する向き
+            var angle = 0.5 * Math.Atan2(2 * sxy, sxx - syy);
+            var nx = -Math.Sin(angle);
+            var ny = Math.Cos(angle);
+            return points.All(p => Math.Abs((p.x - cx) * nx + (p.y - cy) * ny) < MinWindingOffsetMeter);
         }
 
         // #NOTE : RnRoad.TryMerge2NeighborIntersectionで, 交差点の境界線が連続していると
