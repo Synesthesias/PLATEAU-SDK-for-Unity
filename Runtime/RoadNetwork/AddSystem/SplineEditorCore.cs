@@ -3,7 +3,10 @@ using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Splines;
 
-namespace PLATEAU.RoadNetwork.AddSystem
+// TODO: 置き場所（Runtime/RoadNetwork/AddSystem）に合わせて名前空間を PLATEAU.RoadNetwork.AddSystem にする。
+//       このクラスは Editor から Runtime へ移したが、外部のコードからの参照を壊さないよう、移す前の名前空間のままにしている。
+//       名前空間を変えてよい破壊的変更の機会（メジャーバージョンの更新など）に変える。
+namespace PLATEAU.Editor.RoadNetwork.EditingSystemSubMod
 {
     /// <summary>
     /// スプライン編集のコア実装。エディタ非依存の部分のみ分離
