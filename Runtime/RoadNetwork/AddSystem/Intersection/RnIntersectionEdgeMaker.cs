@@ -67,7 +67,8 @@ namespace PLATEAU.RoadNetwork.AddSystem
                 target.AddEdge(null, newWay);
                 neighbor.Border.Points = neighbor.Border.Points.Skip(index);
             }
-            if (index < neighbor.Border.Points.Count() - 1)
+            // 先頭を切り離したあとは、選んだ区間がボーダーの先頭にある
+            if (neighbor.Border.Points.Count() > 2)
             {
                 var newWay = new RnWay(new RnLineString(neighbor.Border.Points.Skip(1)));
                 target.AddEdge(null, newWay);

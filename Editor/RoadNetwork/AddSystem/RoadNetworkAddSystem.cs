@@ -8,6 +8,7 @@ using UnityEngine;
 using PLATEAU.Editor.RoadNetwork.AddSystem;
 using PLATEAU.RoadAdjust.RoadMarking;
 using PLATEAU.RoadNetwork;
+using PLATEAU.RoadNetwork.AddSystem;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -23,26 +24,19 @@ namespace PLATEAU.Editor.RoadNetwork
 
         private RoadNetworkAddSystem(PLATEAURnStructureModel structureModel)
         {
-            Context = new RoadNetworkAddSystemContext(structureModel);
+            Context = new RoadNetworkAddSystemContext(structureModel.RoadNetwork);
 
             RoadAddSystem = new RnRoadAddSystem(Context);
             RoadAddSystem.OnRoadAdded = (dirtyObjects) =>
             {
+                Context.RefreshAfterRoadAdded(dirtyObjects);
                 foreach (var obj in dirtyObjects)
                 {
-                    if (obj is RnIntersection)
-                    {
-                        ((RnIntersection)obj).BuildTracks();
-                    }
-
                     // 道路モデル再生成
                     var road = new RoadReproduceSource(obj);
                     bool crosswalkExists = PLATEAUReproducedRoad.Find(ReproducedRoadType.Crosswalk, road, ReproducedRoadDirection.Next);
                     var generatedObjs = new RoadReproducer().Generate(new RrTargetRoadBases(Context.RoadNetwork, new List<RnRoadBase> { obj }), crosswalkExists ? CrosswalkFrequency.All : CrosswalkFrequency.Delete, new SmoothingStrategyRespectOriginal());
                     UpdateTargetTrans(obj, generatedObjs);
-
-                    // スケルトン更新
-                    Context.SkeletonData.ReconstructIncludeNeighbors(obj);
                 }
             };
 
@@ -88,8 +82,7 @@ namespace PLATEAU.Editor.RoadNetwork
                 }
 
                 // スケルトン更新
-                Context.SkeletonData.ReconstructIncludeNeighbors(intersection);
-                Context.SkeletonData.Roads.RemoveAll(s => s.Road == removedRoad);
+                Context.RefreshAfterIntersectionAdded(intersection, removedRoad);
             };
         }
 
