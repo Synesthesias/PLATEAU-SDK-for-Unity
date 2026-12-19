@@ -152,7 +152,7 @@ namespace PLATEAU.RoadAdjust
         /// </summary>
         /// <param name="intersectionEdge">種類が <see cref="RoadAddAnchorKind.IntersectionEdge"/> の起点</param>
         /// <param name="points">起点の先に続く点（ワールド座標）。y もそのまま道路の高さに使います</param>
-        /// <param name="newRoadGmlId">新しい道路に付ける GmlID。交差点には付けません</param>
+        /// <param name="newRoadGmlId">新しい道路に付ける GmlID。ネットワークの道路と交差点で使われていないものにします。交差点には付けません</param>
         public RoadAddResult AddRoad(RoadAddAnchor intersectionEdge, IReadOnlyList<Vector3> points, string newRoadGmlId)
         {
             ValidateAnchor(intersectionEdge, RoadAddAnchorKind.IntersectionEdge, nameof(intersectionEdge));
@@ -179,7 +179,7 @@ namespace PLATEAU.RoadAdjust
         /// 行き止まりの先に十字の交差点を置きます。
         /// </summary>
         /// <param name="deadEnd">種類が <see cref="RoadAddAnchorKind.DeadEnd"/> の起点</param>
-        /// <param name="newIntersectionGmlId">新しい交差点に付ける GmlID</param>
+        /// <param name="newIntersectionGmlId">新しい交差点に付ける GmlID。ネットワークの道路と交差点で使われていないものにします</param>
         public RoadAddResult AddIntersection(RoadAddAnchor deadEnd, string newIntersectionGmlId)
         {
             ValidateAnchor(deadEnd, RoadAddAnchorKind.DeadEnd, nameof(deadEnd));
@@ -249,10 +249,15 @@ namespace PLATEAU.RoadAdjust
                 throw new ArgumentException("At least one point is required.", nameof(points));
         }
 
-        private static void ValidateGmlId(string gmlId, string paramName)
+        // 生成物は GmlID で道路と結びつくため、使用済みの GmlID を付けると、作り直したときに別の道路の生成物を上書きする。
+        private void ValidateGmlId(string gmlId, string paramName)
         {
             if (string.IsNullOrEmpty(gmlId))
                 throw new ArgumentException("GmlID must not be empty.", paramName);
+            var key = new RnCityObjectGroupKey(gmlId);
+            var network = context.RoadNetwork;
+            if (network.Roads.Cast<RnRoadBase>().Concat(network.Intersections).Any(r => r.TargetGroupKeys.Contains(key)))
+                throw new ArgumentException($"GmlID {gmlId} is already used by a road or an intersection in the network.", paramName);
         }
 
         private static Spline CreateSpline(Vector3 start, Vector3 forward, IReadOnlyList<Vector3> points)
