@@ -295,21 +295,12 @@ namespace PLATEAU.RoadNetwork.Data
         private interface IDataConverter
         {
             /// <summary>
-            /// typeがコンバート可能かどうか
+            /// type型の値のコンバーターを取得する. コンバート可能でなければfalse
             /// </summary>
             /// <param name="type"></param>
+            /// <param name="valueConverter"></param>
             /// <returns></returns>
-            bool Contains(Type type);
-
-            // 
-            /// <summary>
-            /// コンバート. srcはtype型である必要がある.
-            /// srcがnullの事を考えてtypeも別途渡す
-            /// </summary>
-            /// <param name="type"></param>
-            /// <param name="src"></param>
-            /// <returns></returns>
-            object Convert(Type type, object src);
+            bool TryGetValueConverter(Type type, out IValueConverter valueConverter);
 
             /// <summary>
             /// dstTypeのコンバート対象のテーブルを持ってくる
@@ -371,15 +362,9 @@ namespace PLATEAU.RoadNetwork.Data
                     d.ConvertAll(this);
             }
 
-            public bool Contains(Type type)
+            public bool TryGetValueConverter(Type type, out IValueConverter valueConverter)
             {
-                return IdConverter.ContainsKey(type);
-            }
-
-            public object Convert(Type type, object src)
-            {
-                var idConverter = IdConverter[type];
-                return idConverter.Convert(src);
+                return IdConverter.TryGetValue(type, out valueConverter);
             }
         }
 
@@ -398,10 +383,9 @@ namespace PLATEAU.RoadNetwork.Data
                 {
                     dstMember.SetValue(dst, srcValue);
                 }
-                else if (converter.Contains(srcMemberType))
+                else if (converter.TryGetValueConverter(srcMemberType, out var valueConverter))
                 {
-                    var dstValue = converter.Convert(srcMemberType, srcValue);
-                    dstMember.SetValue(dst, dstValue);
+                    dstMember.SetValue(dst, valueConverter.Convert(srcValue));
                 }
                 // #TODO
                 // 配列は一旦サポート外
@@ -417,12 +401,12 @@ namespace PLATEAU.RoadNetwork.Data
                     {
                         var dstValType = dstMemberType.GenericTypeArguments[0];
                         var srcValType = srcMemberType.GenericTypeArguments[0];
-                        var isConvertible = converter.Contains(srcValType);
+                        var isConvertible = converter.TryGetValueConverter(srcValType, out var elementConverter);
                         foreach (var srcV in enumerable)
                         {
                             if (isConvertible)
                             {
-                                dstList.Add(converter.Convert(srcValType, srcV));
+                                dstList.Add(elementConverter.Convert(srcV));
                             }
                             else
                             {
