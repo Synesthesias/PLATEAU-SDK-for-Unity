@@ -92,6 +92,26 @@ namespace PLATEAU.RoadNetwork.Data
             }
         }
 
+        private static class InstanceFactory
+        {
+            private static readonly ConcurrentDictionary<Type, Func<object>> Cache = new();
+
+            public static object Create(Type type)
+            {
+                return Cache.GetOrAdd(type, t => Compile(t))();
+            }
+
+            private static Func<object> Compile(Type type)
+            {
+#if ENABLE_IL2CPP
+                // IL2CPP では式木がインタプリタで実行され、Activator より遅くなる
+                return () => Activator.CreateInstance(type);
+#else
+                return Expression.Lambda<Func<object>>(Expression.Convert(Expression.New(type), typeof(object))).Compile();
+#endif
+            }
+        }
+
         private class MemberReference
         {
             public Type SrcType { get; set; }
@@ -392,7 +412,7 @@ namespace PLATEAU.RoadNetwork.Data
                 // List
                 else if (srcMemberType.IsGenericType && srcMemberType.GetGenericTypeDefinition() == typeof(List<>))
                 {
-                    var dstList = (IList)Activator.CreateInstance(dstMemberType);
+                    var dstList = (IList)InstanceFactory.Create(dstMemberType);
                     if (srcValue is IEnumerable enumerable)
                     {
                         var dstValType = dstMemberType.GenericTypeArguments[0];
@@ -406,7 +426,7 @@ namespace PLATEAU.RoadNetwork.Data
                             }
                             else
                             {
-                                var dstV = Activator.CreateInstance(dstValType);
+                                var dstV = InstanceFactory.Create(dstValType);
                                 Convert(converter, dstValType, srcV, dstV);
                                 dstList.Add(dstV);
                             }
@@ -527,7 +547,7 @@ namespace PLATEAU.RoadNetwork.Data
             {
                 // TDataはTSrcによって変わるのでnew TData()は使えない
                 var mf = refTable.GetOrCreateMemberReference(x.GetType());
-                return Activator.CreateInstance(mf.SrcType) as TData;
+                return InstanceFactory.Create(mf.SrcType) as TData;
             }).ToArray();
 
             var ids = storage.WriteNew(dataList);
@@ -592,7 +612,7 @@ namespace PLATEAU.RoadNetwork.Data
             var objList = storage.DataList.Select(x =>
             {
                 var mf = refTable.GetOrCreateMemberReference(x.GetType());
-                return Activator.CreateInstance(mf.SrcType) as T;
+                return InstanceFactory.Create(mf.SrcType) as T;
             }).ToList();
 
             var idConverter = new RnId2ObjectConverter<TData>(objList);
