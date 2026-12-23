@@ -574,13 +574,8 @@ namespace PLATEAU.RoadNetwork.Data
 
             var (major, _) = roadNetworkStorage.FactoryVersions;
             
-            foreach (var r in roadBases)
-            {
-                if (r is RnIntersection n)
-                    ret.AddIntersection(n);
-                else if (r is RnRoad l)
-                    ret.AddRoad(l);
-            }
+            ret.AddIntersections(roadBases.OfType<RnIntersection>());
+            ret.AddRoads(roadBases.OfType<RnRoad>());
 
             // #NOTE : バージョン2.0でフォーマットが変わったので後方互換の為の処理を入れる
             //       : バージョン1では道路はPLATEAUCityObjectGroupに紐づいていたが、バージョン2.0でタイル単位でのインポートが入り
@@ -599,8 +594,7 @@ namespace PLATEAU.RoadNetwork.Data
                 }
             }
             
-            foreach (var s in sideWalks)
-                ret.AddSideWalk(s);
+            ret.AddSideWalks(sideWalks);
             
             return ret;
         }
