@@ -545,8 +545,9 @@ namespace PLATEAU.RoadNetwork.Data
 
             var idConverter = new RnId2ObjectConverter<TData>(objList);
 
-            var data2Obj = Enumerable.Range(0, storage.DataList.Count)
-                .ToDictionary(i => storage.DataList[i] as object, i => objList[i] as object);
+            var data2Obj = new Dictionary<object, object>(storage.DataList.Count);
+            for (var i = 0; i < storage.DataList.Count; i++)
+                data2Obj.Add(storage.DataList[i], objList[i]);
             var dataStorage = new DataStorage(data2Obj);
             refTable.AddStorage(dataStorage);
             refTable.AddConverter(typeof(RnID<TData>), idConverter);
