@@ -2,9 +2,11 @@
 using PLATEAU.Util;
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 
 namespace PLATEAU.RoadNetwork.Data
@@ -41,6 +43,55 @@ namespace PLATEAU.RoadNetwork.Data
 
     public class RoadNetworkSerializer
     {
+        private sealed class FieldAccessor
+        {
+            private static readonly ConcurrentDictionary<FieldInfo, FieldAccessor> Cache = new();
+
+            public FieldInfo Field { get; }
+
+            public Func<object, object> GetValue { get; }
+
+            public Action<object, object> SetValue { get; }
+
+            private FieldAccessor(FieldInfo field)
+            {
+                Field = field;
+#if ENABLE_IL2CPP
+                // IL2CPP では式木がインタプリタで実行され、reflection より遅くなる
+                GetValue = field.GetValue;
+                SetValue = field.SetValue;
+#else
+                GetValue = CompileGetter(field);
+                // 式木の代入では、readonly のフィールドと、ボックス化された構造体のフィールドに書き込めない
+                SetValue = field.IsInitOnly || field.DeclaringType.IsValueType ? field.SetValue : CompileSetter(field);
+#endif
+            }
+
+            public static FieldAccessor Of(FieldInfo field)
+            {
+                return Cache.GetOrAdd(field, f => new FieldAccessor(f));
+            }
+
+            private static Func<object, object> CompileGetter(FieldInfo field)
+            {
+                var obj = Expression.Parameter(typeof(object));
+                var value = Expression.Field(Expression.Convert(obj, field.DeclaringType), field);
+                return Expression.Lambda<Func<object, object>>(Expression.Convert(value, typeof(object)), obj).Compile();
+            }
+
+            private static Action<object, object> CompileSetter(FieldInfo field)
+            {
+                var obj = Expression.Parameter(typeof(object));
+                var value = Expression.Parameter(typeof(object));
+                Expression typedValue = Expression.Convert(value, field.FieldType);
+                // FieldInfo.SetValue と同じく、値型のフィールドへの null は既定値にする
+                if (field.FieldType.IsValueType)
+                    typedValue = Expression.Condition(Expression.Equal(value, Expression.Constant(null)), Expression.Default(field.FieldType), typedValue);
+                var assign = Expression.Assign(Expression.Field(Expression.Convert(obj, field.DeclaringType), field), typedValue);
+                return Expression.Lambda<Action<object, object>>(assign, obj, value).Compile();
+            }
+        }
+
         private class MemberReference
         {
             public Type SrcType { get; set; }
@@ -51,11 +102,14 @@ namespace PLATEAU.RoadNetwork.Data
             // value : src member info
             public Dictionary<FieldInfo, FieldInfo> Dst2SrcMemberTable { get; set; }
 
+            public (FieldAccessor Dst, FieldAccessor Src)[] Members { get; }
+
             private MemberReference(Type srcType, Type dstType, Dictionary<FieldInfo, FieldInfo> dst2SrcMemberTable)
             {
                 SrcType = srcType;
                 DstType = dstType;
                 Dst2SrcMemberTable = dst2SrcMemberTable;
+                Members = dst2SrcMemberTable.Select(m => (FieldAccessor.Of(m.Key), FieldAccessor.Of(m.Value))).ToArray();
             }
 
             public static MemberReference Create(Type dstType)
@@ -312,24 +366,22 @@ namespace PLATEAU.RoadNetwork.Data
         private static void Convert(IDataConverter converter, Type dstType, object src, object dst)
         {
             var memberReference = converter.GetOrCreateMemberReference(dstType);
-            foreach (var m in memberReference.Dst2SrcMemberTable)
+            foreach (var (dstMember, srcMember) in memberReference.Members)
             {
-                var dstMemberInfo = m.Key;
-                var srcMemberInfo = m.Value; ;
-                var srcMemberType = TypeUtil.GetMemberType(srcMemberInfo);
-                var dstMemberType = TypeUtil.GetMemberType(dstMemberInfo);
+                var srcMemberType = srcMember.Field.FieldType;
+                var dstMemberType = dstMember.Field.FieldType;
 
-                var srcValue = TypeUtil.GetValue(srcMemberInfo, src);
+                var srcValue = srcMember.GetValue(src);
                 if (srcValue != null)
                     srcMemberType = srcValue.GetType();
                 if (srcMemberType == dstMemberType)
                 {
-                    TypeUtil.SetValue(dstMemberInfo, dst, srcValue);
+                    dstMember.SetValue(dst, srcValue);
                 }
                 else if (converter.Contains(srcMemberType))
                 {
                     var dstValue = converter.Convert(srcMemberType, srcValue);
-                    TypeUtil.SetValue(dstMemberInfo, dst, dstValue);
+                    dstMember.SetValue(dst, dstValue);
                 }
                 // #TODO
                 // 配列は一旦サポート外
@@ -360,12 +412,12 @@ namespace PLATEAU.RoadNetwork.Data
                             }
                         }
                     }
-                    TypeUtil.SetValue(dstMemberInfo, dst, dstList);
+                    dstMember.SetValue(dst, dstList);
 
                 }
                 else
                 {
-                    throw new NotSupportedException($"{src.GetType().Name}/{srcMemberInfo.Name}/{srcMemberType.FullName} is not supported serialize");
+                    throw new NotSupportedException($"{src.GetType().Name}/{srcMember.Field.Name}/{srcMemberType.FullName} is not supported serialize");
                 }
             }
         }
