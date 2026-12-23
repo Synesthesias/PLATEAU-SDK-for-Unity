@@ -172,11 +172,11 @@ namespace PLATEAU.RoadNetwork.Data
         private class RnId2ObjectConverter<TData> : IValueConverter
             where TData : IPrimitiveData
         {
-            private Dictionary<RnID<TData>, object> Table { get; }
+            private IReadOnlyList<object> Objects { get; }
 
-            public RnId2ObjectConverter(Dictionary<RnID<TData>, object> table)
+            public RnId2ObjectConverter(IReadOnlyList<object> objects)
             {
-                Table = table;
+                Objects = objects;
             }
 
             public object Convert(object val)
@@ -185,7 +185,9 @@ namespace PLATEAU.RoadNetwork.Data
                 {
                     if (id.IsValid == false)
                         return null;
-                    return Table[id];
+                    if (id.ID >= Objects.Count)
+                        throw new KeyNotFoundException($"{typeof(TData).Name} {id.ID} is not found");
+                    return Objects[id.ID];
                 }
 
                 return null;
@@ -541,10 +543,7 @@ namespace PLATEAU.RoadNetwork.Data
                 return Activator.CreateInstance(mf.SrcType) as T;
             }).ToList();
 
-            var id2Obj = Enumerable.Range(0, storage.DataList.Count)
-                .ToDictionary(i => storage.RequsetID(i), i => objList[i] as object);
-
-            var idConverter = new RnId2ObjectConverter<TData>(id2Obj);
+            var idConverter = new RnId2ObjectConverter<TData>(objList);
 
             var data2Obj = Enumerable.Range(0, storage.DataList.Count)
                 .ToDictionary(i => storage.DataList[i] as object, i => objList[i] as object);
