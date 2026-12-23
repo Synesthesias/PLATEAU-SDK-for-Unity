@@ -338,7 +338,7 @@ namespace PLATEAU.RoadNetwork.Data
                 // List
                 else if (srcMemberType.IsGenericType && srcMemberType.GetGenericTypeDefinition() == typeof(List<>))
                 {
-                    var dstObj = dstMemberType.Assembly.CreateInstance(dstMemberType.FullName);
+                    var dstObj = Activator.CreateInstance(dstMemberType);
                     var addMethod = dstMemberType.GetMethod(nameof(List<int>.Add));
                     if (srcValue is IEnumerable enumerable)
                     {
@@ -353,7 +353,7 @@ namespace PLATEAU.RoadNetwork.Data
                             }
                             else
                             {
-                                var dstV = dstValType.Assembly.CreateInstance(dstValType.FullName);
+                                var dstV = Activator.CreateInstance(dstValType);
                                 Convert(converter, dstValType, srcV, dstV);
                                 addMethod.Invoke(dstObj, new[] { dstV });
                             }
@@ -474,7 +474,7 @@ namespace PLATEAU.RoadNetwork.Data
             {
                 // TDataはTSrcによって変わるのでnew TData()は使えない
                 var mf = refTable.GetOrCreateMemberReference(x.GetType());
-                return mf.SrcType.Assembly.CreateInstance(mf.SrcType.FullName) as TData;
+                return Activator.CreateInstance(mf.SrcType) as TData;
             }).ToArray();
 
             var ids = storage.WriteNew(dataList);
@@ -539,7 +539,7 @@ namespace PLATEAU.RoadNetwork.Data
             var objList = storage.DataList.Select(x =>
             {
                 var mf = refTable.GetOrCreateMemberReference(x.GetType());
-                return mf.SrcType.Assembly.CreateInstance(mf.SrcType.FullName) as T;
+                return Activator.CreateInstance(mf.SrcType) as T;
             }).ToList();
 
             var id2Obj = Enumerable.Range(0, storage.DataList.Count)
