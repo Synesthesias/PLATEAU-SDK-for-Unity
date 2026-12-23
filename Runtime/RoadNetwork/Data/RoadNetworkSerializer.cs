@@ -338,28 +338,27 @@ namespace PLATEAU.RoadNetwork.Data
                 // List
                 else if (srcMemberType.IsGenericType && srcMemberType.GetGenericTypeDefinition() == typeof(List<>))
                 {
-                    var dstObj = Activator.CreateInstance(dstMemberType);
-                    var addMethod = dstMemberType.GetMethod(nameof(List<int>.Add));
+                    var dstList = (IList)Activator.CreateInstance(dstMemberType);
                     if (srcValue is IEnumerable enumerable)
                     {
+                        var dstValType = dstMemberType.GenericTypeArguments[0];
+                        var srcValType = srcMemberType.GenericTypeArguments[0];
+                        var isConvertible = converter.Contains(srcValType);
                         foreach (var srcV in enumerable)
                         {
-                            var dstValType = dstMemberType.GenericTypeArguments[0];
-                            var srcValType = srcMemberType.GenericTypeArguments[0];
-                            if (converter.Contains(srcValType))
+                            if (isConvertible)
                             {
-                                var dstV = converter.Convert(srcValType, srcV);
-                                addMethod.Invoke(dstObj, new[] { dstV });
+                                dstList.Add(converter.Convert(srcValType, srcV));
                             }
                             else
                             {
                                 var dstV = Activator.CreateInstance(dstValType);
                                 Convert(converter, dstValType, srcV, dstV);
-                                addMethod.Invoke(dstObj, new[] { dstV });
+                                dstList.Add(dstV);
                             }
                         }
                     }
-                    TypeUtil.SetValue(dstMemberInfo, dst, dstObj);
+                    TypeUtil.SetValue(dstMemberInfo, dst, dstList);
 
                 }
                 else
