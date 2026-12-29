@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using PLATEAU.Editor.RoadNetwork.EditingSystemSubMod;
+using PLATEAU.RoadAdjust.RoadNetworkToMesh;
 using PLATEAU.RoadNetwork.AddSystem;
 using PLATEAU.RoadNetwork.Structure;
 using PLATEAU.Util.GeoGraph;
@@ -196,19 +197,20 @@ namespace Tests.RoadNetworkTest
         }
 
         [Test]
-        public void 行き止まりを回り込む歩道は延ばさない([Values] bool endsAtEdge)
+        public void 行き止まりを回り込む歩道は延ばさない([Values] bool endsAtEdge, [Values] bool sharesRightEnd)
         {
-            // 歩道の内側の線が、道路の左側から行き止まりの端を通って、右端の点か、さらに右側まで続く
+            // 歩道の内側の線が、行き止まりの左端の点か、さらに手前の左側から、端に沿って右側まで続く。
+            // 都市モデルから作った道路では、右端の点が、車線の点とわずかにずれた別の点になっていることがある
             var left = new List<RnPoint> { new(new Vector3(-4, 0, 0)), new(new Vector3(-4, 0, 40)) };
             var right = new List<RnPoint> { new(new Vector3(4, 0, 0)), new(new Vector3(4, 0, 40)) };
             var road = new RnRoad();
             road.AddMainLane(new RnLane(
                 new RnWay(new RnLineString(left)), new RnWay(new RnLineString(right)),
                 new RnWay(new RnLineString(new[] { left[0], right[0] })), new RnWay(new RnLineString(new[] { left[1], right[1] }))));
-            var inside = new[] { new RnPoint(new Vector3(-4, 0, 20)), left[1], right[1], new RnPoint(new Vector3(4, 0, 20)) };
+            var inside = new[] { new RnPoint(new Vector3(-4, 0, 20)), left[1], sharesRightEnd ? right[1] : new RnPoint(new Vector3(4.01f, 0, 40.01f)), new RnPoint(new Vector3(4, 0, 20)) };
             var sideWalk = RnSideWalk.Create(road,
                 Way(new Vector3(-6, 0, 20), new Vector3(-6, 0, 42), new Vector3(6, 0, 42), new Vector3(6, 0, 20)),
-                new RnWay(new RnLineString(inside.Take(endsAtEdge ? 3 : 4))), null, null);
+                new RnWay(new RnLineString(inside.Skip(endsAtEdge ? 1 : 0))), null, null);
             var before = sideWalk.InsideWay.Vertices.Concat(sideWalk.OutsideWay.Vertices).ToList();
             var center = new Vector3(0, 0, 40);
 
@@ -217,6 +219,61 @@ namespace Tests.RoadNetworkTest
 
             CollectionAssert.AreEqual(before, sideWalk.InsideWay.Vertices.Concat(sideWalk.OutsideWay.Vertices).ToList());
             Assert.That(road.MainLanes[0].LeftWay.Vertices.Max(v => v.z), Is.EqualTo(70f).Within(0.01f));
+        }
+
+        [Test]
+        public void 行き止まりの手前で曲がる道路も端の幅のまま延ばす()
+        {
+            // 斜めに進んできた幅 8 m の道路が、行き止まりの端でだけ +z を向く
+            var road = CreateRoad(new[] { new Vector3(-24, 0, 20), new Vector3(-4, 0, 40) }, new[] { new Vector3(-16, 0, 20), new Vector3(4, 0, 40) });
+            var center = new Vector3(0, 0, 40);
+
+            RnRoadAdder.ExtendRoad(new ExtensibleRoadEdge(road.CreateRoadGroup(), false, center, Vector3.forward), new Spline { center, center + Vector3.forward * 30f });
+
+            Assert.That(Vector3.Distance(road.MainLanes[0].LeftWay.Vertices.Last(), new Vector3(-4, 0, 70)), Is.LessThan(0.01f));
+            Assert.That(Vector3.Distance(road.MainLanes[0].RightWay.Vertices.Last(), new Vector3(4, 0, 70)), Is.LessThan(0.01f));
+        }
+
+        [Test]
+        public void 外側の線が行き止まりの端から横へ長く続く歩道は端の位置から延ばす()
+        {
+            // 右の歩道の外側の線が、車道の端の点から横へ 26 m 続く
+            var road = CreateRoad(new[] { new Vector3(-4, 0, 0), new Vector3(-4, 0, 40) }, new[] { new Vector3(4, 0, 0), new Vector3(4, 0, 40) });
+            var right = road.MainLanes[0].RightWay.LineString.Points;
+            var sideWalk = RnSideWalk.Create(road,
+                new RnWay(new RnLineString(new[] { new RnPoint(new Vector3(30, 0, 20)), new RnPoint(new Vector3(30, 0, 40)), right.Last() })),
+                new RnWay(new RnLineString(new[] { new RnPoint(new Vector3(4, 0, 20)), right.Last() })), null, null);
+            var center = new Vector3(0, 0, 40);
+
+            RnRoadAdder.ExtendRoad(new ExtensibleRoadEdge(road.CreateRoadGroup(), false, center, Vector3.forward), new Spline { center, center + Vector3.forward * 30f });
+
+            Assert.That(sideWalk.OutsideWay.Vertices.Where(v => v.z > 41f).Max(v => v.x), Is.EqualTo(4f).Within(0.01f));
+        }
+
+        [Test]
+        public void 片方の端だけが隣の歩道に接する曲がった道路はカーブの内側を塗らない()
+        {
+            // 右へ直角に曲がる道路の始点側だけに、歩道のある道路がつながる
+            var road = CreateRoad(new[] { new Vector3(-4, 0, 0), new Vector3(-4, 0, 44), new Vector3(40, 0, 44) }, new[] { new Vector3(4, 0, 0), new Vector3(4, 0, 36), new Vector3(40, 0, 36) });
+            var neighbor = CreateRoad(new[] { new Vector3(-4, 0, -40), new Vector3(-4, 0, 0) }, new[] { new Vector3(4, 0, -40), new Vector3(4, 0, 0) });
+            RnSideWalk.Create(neighbor, Way(new Vector3(6, 0, -40), new Vector3(6, 0, 0)), Way(new Vector3(4, 0, -40), new Vector3(4, 0, 0)),
+                Way(new Vector3(4, 0, -40), new Vector3(6, 0, -40)), Way(new Vector3(4, 0, 0), new Vector3(6, 0, 0)));
+            road.SetPrevNext(neighbor, null);
+
+            var contours = new RnmContourGeneratorCarLane().GenerateCarLane(road).ToList();
+
+            Assert.That(contours, Has.Count.EqualTo(1), "車線の路面のほかに塗りがある");
+        }
+
+        private static RnRoad CreateRoad(Vector3[] left, Vector3[] right)
+        {
+            var leftPoints = left.Select(v => new RnPoint(v)).ToList();
+            var rightPoints = right.Select(v => new RnPoint(v)).ToList();
+            var road = new RnRoad();
+            road.AddMainLane(new RnLane(
+                new RnWay(new RnLineString(leftPoints)), new RnWay(new RnLineString(rightPoints)),
+                new RnWay(new RnLineString(new[] { leftPoints.First(), rightPoints.First() })), new RnWay(new RnLineString(new[] { leftPoints.Last(), rightPoints.Last() }))));
+            return road;
         }
 
         /// <summary> 車線の線の、行き止まりの端から 10 m の間に沿う歩道。 </summary>
