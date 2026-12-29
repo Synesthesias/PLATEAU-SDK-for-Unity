@@ -234,6 +234,23 @@ namespace Tests.RoadNetworkTest
             Assert.That(Vector3.Distance(road.MainLanes[0].RightWay.Vertices.Last(), new Vector3(4, 0, 70)), Is.LessThan(0.01f));
         }
 
+        [TestCase(false, TestName = "斜めに切れた行き止まりは、線が端を横切る位置から延ばす")]
+        [TestCase(true, TestName = "端より先に点がいくつもある行き止まりも、線が端を横切る位置から延ばす")]
+        public void 端より先に出た線は端を横切る位置から延ばす(bool hasPointBeyondEdge)
+        {
+            // 1 m 進むごとに右へ 0.25 m ずれる道路。左の線だけが、端の中心（z = 40）より 2 m 先まで出ている
+            var left = new List<Vector3> { new(-14, 0, 0), new(-6, 0, 32), new(-3.5f, 0, 42) };
+            if (hasPointBeyondEdge)
+                left.Insert(2, new Vector3(-3.75f, 0, 41));
+            var road = CreateRoad(left.ToArray(), new[] { new Vector3(-6, 0, 0), new Vector3(3.5f, 0, 38) });
+            var center = new Vector3(0, 0, 40);
+
+            RnRoadAdder.ExtendRoad(new ExtensibleRoadEdge(road.CreateRoadGroup(), false, center, Vector3.forward), new Spline { center, center + Vector3.forward * 30f });
+
+            Assert.That(Vector3.Distance(road.MainLanes[0].LeftWay.Vertices.Last(), new Vector3(-4, 0, 70)), Is.LessThan(0.01f));
+            Assert.That(road.MainLanes[0].LeftWay.Vertices.Where(v => v.z > 40.1f).Select(v => v.x), Is.All.EqualTo(-4f).Within(0.01f));
+        }
+
         [Test]
         public void 外側の線が行き止まりの端から横へ長く続く歩道は決まった幅で延ばす()
         {

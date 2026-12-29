@@ -1,4 +1,5 @@
 ﻿using PLATEAU.RoadNetwork.Structure;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -14,14 +15,8 @@ namespace PLATEAU.RoadNetwork.AddSystem
         /// <summary> 旧エッジ上の点をエッジの一部とみなす、線の端からの距離の下限（m）。道路の幅がこれより広いときは、道路の幅まで </summary>
         private const float MinEdgeReach = 8f;
 
-        /// <summary> 端の点を取り替えると横に大きくずれるとみなす、旧エッジの長さに対する割合 </summary>
-        private const float LargeShiftRatio = 0.5f;
-
-        /// <summary> 新しいエッジの上でも道路の幅が保たれるとみなす、旧エッジの長さに対する割合 </summary>
-        private const float KeptWidthRatio = 0.7f;
-
-        /// <summary> 車線 1 本の幅に満たない旧エッジは、端の点が道路の幅を表していないとみなす（m） </summary>
-        private const float MinReliableEdgeLength = 2f;
+        /// <summary> 計算の誤差で越えただけの点は、新しいエッジの上にあるとみなす（m） </summary>
+        private const float OnNewEdgeThreshold = 0.01f;
 
         protected static RnWay GetOrCreateSideWalkEdge(RnSideWalk sideWalk, Vector3 edgeLineOrigin, Vector3 edgeLineDirection, out bool isStartEdge)
         {
@@ -159,23 +154,7 @@ namespace PLATEAU.RoadNetwork.AddSystem
             points.Remove(lastPoint);
 
             // 2. 新しいエッジに終点が来るように調整
-            var distanceWithSign = GetDistanceToLineWithSign(lastPoint.Vertex, newEdgeDirection, newEdgeCenter, newEdgeDirection);
-            if (distanceWithSign < 0f)
-            {
-                // 伸ばす必要があるケース
-                points.Add(new RnPoint(ProjectToLine(lastPoint.Vertex, newEdgeCenter, newEdgeDirection)));
-            }
-            else
-            {
-                // 縮める必要があるケース
-                // TODO: LineStringの頂点を削除する処理を追加
-                var projectedLast = ProjectToLine(lastPoint.Vertex, newEdgeCenter, newEdgeDirection);
-                var projectedPrevious = ProjectToLine(points.Last().Vertex, newEdgeCenter, newEdgeDirection);
-                // 1つ手前の点が道路の横へ離れていると、線が大きくずれて路面が崩れるため、端の点の位置を使う
-                var useLast = Vector3.Distance(projectedLast, projectedPrevious) > oldEdgeDirection.magnitude * LargeShiftRatio
-                              && KeepsWidth(oldEdgeDirection, newEdgeDirection);
-                points.Add(new RnPoint(useLast ? projectedLast : projectedPrevious));
-            }
+            points.Add(new RnPoint(FitToNewEdge(points, lastPoint.Vertex, newEdgeCenter, newEdgeDirection, edgeReach)));
 
             newEdgePoint = points.Last();
 
@@ -194,14 +173,35 @@ namespace PLATEAU.RoadNetwork.AddSystem
         }
 
         /// <summary>
-        /// 旧エッジの両端を新しいエッジに投影しても、道路の幅が保たれるか。
-        /// 旧エッジが道路に対して斜めだと、投影した両端の間が狭くなり、道路が細くなる。
+        /// 線の終点を新しいエッジの上に置く位置を求める。
+        /// 終点が新しいエッジに届いていなければ延ばし、越えていれば、線が新しいエッジを横切る所で切る。
+        /// 越えた部分にある途中の点は、折り返しを防ぐためpointsから削除する。
         /// </summary>
-        private static bool KeepsWidth(Vector3 oldEdgeDirection, Vector3 newEdgeDirection)
+        /// <param name="points">終点を除いた線</param>
+        private static Vector3 FitToNewEdge(List<RnPoint> points, Vector3 last, Vector3 newEdgeCenter, Vector3 newEdgeDirection, float maxTrim)
         {
-            var oldWidth = oldEdgeDirection.magnitude;
-            return oldWidth > MinReliableEdgeLength
-                   && Mathf.Abs(Vector3.Dot(oldEdgeDirection, newEdgeDirection.normalized)) > oldWidth * KeptWidthRatio;
+            // newEdgeDirectionは道路の延びる向きと上方向の外積なので、逆に掛けると延びる向きに戻る
+            var forward = Vector3.Cross(Vector3.up, newEdgeDirection).normalized;
+            float DistanceBeyondEdge(Vector3 point) => Vector3.Dot(point - newEdgeCenter, forward);
+
+            var beyond = last;
+            while (DistanceBeyondEdge(beyond) > OnNewEdgeThreshold)
+            {
+                if (points.Count == 0)
+                    throw new InvalidOperationException("線に端の点しかないため、道路の端の形を決められません。");
+
+                var previous = points.Last().Vertex;
+                var from = DistanceBeyondEdge(previous);
+                if (from <= 0f)
+                    return ProjectToLine(Vector3.Lerp(previous, beyond, from / (from - DistanceBeyondEdge(beyond))), newEdgeCenter, newEdgeDirection);
+
+                if (points.Count == 1 || Vector3.Distance(previous, last) > maxTrim)
+                    break;
+                beyond = previous;
+                points.RemoveAt(points.Count - 1);
+            }
+
+            return ProjectToLine(beyond, newEdgeCenter, newEdgeDirection);
         }
 
         protected static Vector3 ProjectToLine(Vector3 point, Vector3 lineOrigin, Vector3 lineDirection)
@@ -209,13 +209,6 @@ namespace PLATEAU.RoadNetwork.AddSystem
             var v = point - lineOrigin;
             var t = Vector3.Dot(v, lineDirection) / Vector3.Dot(lineDirection, lineDirection);
             return lineOrigin + t * lineDirection;
-        }
-
-        protected static float GetDistanceToLineWithSign(Vector3 point, Vector3 forward, Vector3 lineOrigin, Vector3 lineDirection)
-        {
-            var projected = ProjectToLine(point, lineOrigin, lineDirection);
-            var v = projected - point;
-            return Vector3.Dot(v, forward) < 0f ? -v.magnitude : v.magnitude;
         }
     }
 }
