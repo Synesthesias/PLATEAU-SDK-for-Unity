@@ -119,8 +119,11 @@ namespace PLATEAU.RoadNetwork.AddSystem
         /// <param name="oldEdgePoint"></param>
         /// <param name="newEdgePoint"></param>
         /// <param name="isPrev"></param>
-        protected void AlignWayEdge(List<RnPoint> points, Vector3 oldEdgeCenter, Vector3 oldEdgeDirection, Vector3 newEdgeCenter, Vector3 newEdgeDirection, out RnPoint oldEdgePoint, out RnPoint newEdgePoint, bool isPrev = false)
+        /// <returns>線が旧エッジの延長に沿って、端から離れた所まで続いていればtrue</returns>
+        protected bool AlignWayEdge(List<RnPoint> points, Vector3 oldEdgeCenter, Vector3 oldEdgeDirection, Vector3 newEdgeCenter, Vector3 newEdgeDirection, out RnPoint oldEdgePoint, out RnPoint newEdgePoint, bool isPrev = false)
         {
+            var runsFarAlongEdge = false;
+
             // isPrevの場合は先頭側を処理する
             if (isPrev)
                 points.Reverse();
@@ -133,12 +136,14 @@ namespace PLATEAU.RoadNetwork.AddSystem
             var pointsOnEdge = new List<RnPoint>();
             foreach (var point in new Stack<RnPoint>(points))
             {
-                if (GetDistanceToLine(point, oldEdgeCenter, oldEdgeDirection) < 1f && Vector3.Distance(point, oldEdgePoint) <= edgeReach)
-                {
-                    pointsOnEdge.Add(point);
-                }
-                else
+                if (GetHorizontalDistanceToLine(point, oldEdgeCenter, oldEdgeDirection) >= 1f)
                     break;
+                if (Vector3.Distance(point, oldEdgePoint) > edgeReach)
+                {
+                    runsFarAlongEdge = true;
+                    break;
+                }
+                pointsOnEdge.Add(point);
             }
             // エッジ上の最初の点以外pointsから削除
             if (pointsOnEdge.Count > 1)
@@ -176,6 +181,16 @@ namespace PLATEAU.RoadNetwork.AddSystem
 
             if (isPrev)
                 points.Reverse();
+
+            return runsFarAlongEdge;
+        }
+
+        /// <summary> 歩道の外側の線は、縁石や法面で車道と高さが違うことがあるため、高さを除いて測る </summary>
+        private static float GetHorizontalDistanceToLine(Vector3 point, Vector3 origin, Vector3 direction)
+        {
+            point.y = origin.y;
+            direction.y = 0f;
+            return GetDistanceToLine(point, origin, direction);
         }
 
         /// <summary>

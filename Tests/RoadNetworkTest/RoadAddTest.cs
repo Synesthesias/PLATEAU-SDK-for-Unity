@@ -235,7 +235,7 @@ namespace Tests.RoadNetworkTest
         }
 
         [Test]
-        public void 外側の線が行き止まりの端から横へ長く続く歩道は端の位置から延ばす()
+        public void 外側の線が行き止まりの端から横へ長く続く歩道は決まった幅で延ばす()
         {
             // 右の歩道の外側の線が、車道の端の点から横へ 26 m 続く
             var road = CreateRoad(new[] { new Vector3(-4, 0, 0), new Vector3(-4, 0, 40) }, new[] { new Vector3(4, 0, 0), new Vector3(4, 0, 40) });
@@ -247,7 +247,23 @@ namespace Tests.RoadNetworkTest
 
             RnRoadAdder.ExtendRoad(new ExtensibleRoadEdge(road.CreateRoadGroup(), false, center, Vector3.forward), new Spline { center, center + Vector3.forward * 30f });
 
-            Assert.That(sideWalk.OutsideWay.Vertices.Where(v => v.z > 41f).Max(v => v.x), Is.EqualTo(4f).Within(0.01f));
+            Assert.That(sideWalk.OutsideWay.Vertices.Where(v => v.z > 41f).Select(v => v.x), Is.All.EqualTo(7f).Within(0.01f));
+        }
+
+        [Test]
+        public void 外側の線が車道と違う高さで端を回り込む歩道も同じ幅で延ばす()
+        {
+            // 右の歩道（3 m）の外側の線が、車道より 2 m 高い所から、端の辺に沿って車道の端の点まで下りる
+            var road = CreateRoad(new[] { new Vector3(-4, 0, 0), new Vector3(-4, 0, 40) }, new[] { new Vector3(4, 0, 0), new Vector3(4, 0, 40) });
+            var right = road.MainLanes[0].RightWay.LineString.Points;
+            var sideWalk = RnSideWalk.Create(road,
+                new RnWay(new RnLineString(new[] { new RnPoint(new Vector3(7, 2, 20)), new RnPoint(new Vector3(7, 2, 40)), right.Last() })),
+                new RnWay(new RnLineString(new[] { new RnPoint(new Vector3(4, 0, 20)), right.Last() })), null, null);
+            var center = new Vector3(0, 0, 40);
+
+            RnRoadAdder.ExtendRoad(new ExtensibleRoadEdge(road.CreateRoadGroup(), false, center, Vector3.forward), new Spline { center, center + Vector3.forward * 30f });
+
+            Assert.That(sideWalk.OutsideWay.Vertices.Where(v => v.z > 41f).Select(v => v.x), Is.All.EqualTo(7f).Within(0.01f));
         }
 
         [Test]
