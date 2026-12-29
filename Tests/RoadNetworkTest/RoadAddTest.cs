@@ -166,5 +166,48 @@ namespace Tests.RoadNetworkTest
             Assert.That(lateral.Min(), Is.EqualTo(-(width / 2 + 3f)).Within(0.01f));
             Assert.That(lateral.Max(), Is.EqualTo(width / 2 + 3f).Within(0.01f));
         }
+
+        [Test]
+        public void 車線と別の線で持つ歩道の内側の線も延ばした先まで届く([Values] bool isPrev, [Values] bool isSideWalkReversed)
+        {
+            // +z 向きの幅 8 m の道路の両側に、幅 2 m の歩道がある。歩道の内側の線は、行き止まりの端の点だけを車線と共有する
+            var left = Enumerable.Range(0, 9).Select(i => new RnPoint(new Vector3(-4, 0, i * 5f))).ToList();
+            var right = Enumerable.Range(0, 9).Select(i => new RnPoint(new Vector3(4, 0, i * 5f))).ToList();
+            var road = new RnRoad();
+            road.AddMainLane(new RnLane(
+                new RnWay(new RnLineString(left)), new RnWay(new RnLineString(right)),
+                new RnWay(new RnLineString(new[] { left.First(), right.First() })), new RnWay(new RnLineString(new[] { left.Last(), right.Last() }))));
+            var leftSideWalk = CreateSideWalkAtEnd(road, left, -6, isPrev, isSideWalkReversed);
+            var rightSideWalk = CreateSideWalkAtEnd(road, right, 6, isPrev, isSideWalkReversed);
+            var center = isPrev ? Vector3.zero : new Vector3(0, 0, 40);
+            var forward = isPrev ? Vector3.back : Vector3.forward;
+            var spline = new Spline { center, center + forward * 15f, center + forward * 30f };
+
+            RnRoadAdder.ExtendRoad(new ExtensibleRoadEdge(road.CreateRoadGroup(), isPrev, center, forward), spline);
+
+            foreach (var (sideWalk, x) in new[] { (leftSideWalk, -1f), (rightSideWalk, 1f) })
+            {
+                var inside = sideWalk.InsideWay.Vertices.OrderBy(v => Vector3.Dot(v - center, forward)).ToList();
+                var outside = sideWalk.OutsideWay.Vertices.OrderBy(v => Vector3.Dot(v - center, forward)).ToList();
+                Assert.That(Vector3.Distance(inside.Last(), center + forward * 30f + Vector3.right * (4f * x)), Is.LessThan(0.01f));
+                Assert.That(Vector3.Distance(outside.Last(), center + forward * 30f + Vector3.right * (6f * x)), Is.LessThan(0.01f));
+                Assert.That(inside.Zip(inside.Skip(1), Vector3.Distance).Min(), Is.GreaterThan(0.01f), "同じ点が続いている");
+            }
+        }
+
+        /// <summary> 車線の線の、行き止まりの端から 10 m の間に沿う歩道。 </summary>
+        private static RnSideWalk CreateSideWalkAtEnd(RnRoad road, List<RnPoint> lanePoints, float outsideX, bool isPrev, bool isReversed)
+        {
+            var inside = isPrev ? lanePoints.Take(3).ToList() : lanePoints.Skip(6).ToList();
+            var outside = inside.Select(p => new RnPoint(new Vector3(outsideX, 0, p.Vertex.z))).ToList();
+            if (isReversed)
+            {
+                inside.Reverse();
+                outside.Reverse();
+            }
+
+            return RnSideWalk.Create(road, new RnWay(new RnLineString(outside)), new RnWay(new RnLineString(inside)),
+                new RnWay(new RnLineString(new[] { inside.First(), outside.First() })), new RnWay(new RnLineString(new[] { inside.Last(), outside.Last() })));
+        }
     }
 }

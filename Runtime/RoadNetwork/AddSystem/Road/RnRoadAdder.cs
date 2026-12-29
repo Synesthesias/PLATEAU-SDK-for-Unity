@@ -65,35 +65,24 @@ namespace PLATEAU.RoadNetwork.AddSystem
             var insideWay = sideWalkEdgeInfo.SideWalk.InsideWay;
             if (!scannedLineStrings.Contains(insideWay.LineString))
             {
-                List<RnPoint> orderedLanePoints;
-                if (isLeft)
+                var lane = isLeft ? road.MainLanes[0] : road.MainLanes[road.MainLanes.Count - 1];
+                var laneWay = isLeft ? road.GetLeftWayOfLanes() : road.GetRightWayOfLanes();
+                var orderedLanePoints = new List<RnPoint>(laneWay.LineString.Points);
+                if (isPrev ^ lane.IsReversed ^ laneWay.IsReversed)
+                    orderedLanePoints.Reverse();
+
+                // 端の辺の点の並びは歩道の向きと一致するとは限らないため、内側の線そのものの端から、車線と共有する点を探す。
+                var insidePoints = insideWay.LineString.Points;
+                var sharedPoint = sideWalkEdgeInfo.IsInsidePrev ? insidePoints.First() : insidePoints.Last();
+                var index = orderedLanePoints.FindIndex(p => p.Vertex == sharedPoint.Vertex);
+                if (index >= 0)
                 {
-                    var laneWay = road.GetLeftWayOfLanes();
-                    orderedLanePoints = new List<RnPoint>(laneWay.LineString.Points);
-                    if (isPrev ^ road.MainLanes[0].IsReversed ^ laneWay.IsReversed)
-                        orderedLanePoints.Reverse();
-                    var index = orderedLanePoints.FindIndex(p => p.Vertex == (sideWalkEdgeInfo.IsInsidePrev ? sideWalkEdgeInfo.Edge.LineString.Points.First().Vertex : sideWalkEdgeInfo.Edge.LineString.Points.Last().Vertex));
-                    for (; index < orderedLanePoints.Count && index >= 0; index++)
+                    foreach (var point in orderedLanePoints.Skip(index + 1))
                     {
                         if (sideWalkEdgeInfo.IsInsidePrev)
-                            insideWay.LineString.Points.Insert(0, orderedLanePoints[index]);
+                            insidePoints.Insert(0, point);
                         else
-                            insideWay.LineString.Points.Add(orderedLanePoints[index]);
-                    }
-                }
-                else
-                {
-                    var laneWay = road.GetRightWayOfLanes();
-                    orderedLanePoints = new List<RnPoint>(laneWay.LineString.Points);
-                    if (isPrev ^ road.MainLanes[road.MainLanes.Count - 1].IsReversed ^ laneWay.IsReversed)
-                        orderedLanePoints.Reverse();
-                    var index = orderedLanePoints.FindIndex(p => p.Vertex == (sideWalkEdgeInfo.IsInsidePrev ? sideWalkEdgeInfo.Edge.LineString.Points.First().Vertex : sideWalkEdgeInfo.Edge.LineString.Points.Last().Vertex));
-                    for (; index < orderedLanePoints.Count && index >= 0; index++)
-                    {
-                        if (sideWalkEdgeInfo.IsInsidePrev)
-                            insideWay.LineString.Points.Insert(0, orderedLanePoints[index]);
-                        else
-                            insideWay.LineString.Points.Add(orderedLanePoints[index]);
+                            insidePoints.Add(point);
                     }
                 }
                 scannedLineStrings.Add(insideWay.LineString);
