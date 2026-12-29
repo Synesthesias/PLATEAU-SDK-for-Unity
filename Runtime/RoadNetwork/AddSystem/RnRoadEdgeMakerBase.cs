@@ -11,6 +11,18 @@ namespace PLATEAU.RoadNetwork.AddSystem
     /// </summary>
     public abstract class RnRoadEdgeMakerBase<RnRoadBase>
     {
+        /// <summary> 旧エッジ上の点をエッジの一部とみなす、線の端からの距離の下限（m）。道路の幅がこれより広いときは、道路の幅まで </summary>
+        private const float MinEdgeReach = 8f;
+
+        /// <summary> 端の点を取り替えると横に大きくずれるとみなす、旧エッジの長さに対する割合 </summary>
+        private const float LargeShiftRatio = 0.5f;
+
+        /// <summary> 新しいエッジの上でも道路の幅が保たれるとみなす、旧エッジの長さに対する割合 </summary>
+        private const float KeptWidthRatio = 0.7f;
+
+        /// <summary> 車線 1 本の幅に満たない旧エッジは、端の点が道路の幅を表していないとみなす（m） </summary>
+        private const float MinReliableEdgeLength = 2f;
+
         protected static RnWay GetOrCreateSideWalkEdge(RnSideWalk sideWalk, Vector3 edgeLineOrigin, Vector3 edgeLineDirection, out bool isStartEdge)
         {
             isStartEdge = false;
@@ -116,11 +128,12 @@ namespace PLATEAU.RoadNetwork.AddSystem
             oldEdgePoint = points.Last();
 
             // 1. 旧エッジに沿った点が複数ある場合はそれらを削除する。（歩道のOutsideが中心線に対して直角に閉じている場合があるため）
-            // pointsのエッジ上に存在する点群を取得
+            // pointsのエッジ上に存在する点群を取得。エッジの延長に沿って遠くまで続く線では、端から離れた点は道路の側線なので含めない
+            var edgeReach = Mathf.Max(oldEdgeDirection.magnitude, MinEdgeReach);
             var pointsOnEdge = new List<RnPoint>();
             foreach (var point in new Stack<RnPoint>(points))
             {
-                if (GetDistanceToLine(point, oldEdgeCenter, oldEdgeDirection) < 1f)
+                if (GetDistanceToLine(point, oldEdgeCenter, oldEdgeDirection) < 1f && Vector3.Distance(point, oldEdgePoint) <= edgeReach)
                 {
                     pointsOnEdge.Add(point);
                 }
@@ -151,13 +164,29 @@ namespace PLATEAU.RoadNetwork.AddSystem
             {
                 // 縮める必要があるケース
                 // TODO: LineStringの頂点を削除する処理を追加
-                points.Add(new RnPoint(ProjectToLine(points.Last().Vertex, newEdgeCenter, newEdgeDirection)));
+                var projectedLast = ProjectToLine(lastPoint.Vertex, newEdgeCenter, newEdgeDirection);
+                var projectedPrevious = ProjectToLine(points.Last().Vertex, newEdgeCenter, newEdgeDirection);
+                // 1つ手前の点が道路の横へ離れていると、線が大きくずれて路面が崩れるため、端の点の位置を使う
+                var useLast = Vector3.Distance(projectedLast, projectedPrevious) > oldEdgeDirection.magnitude * LargeShiftRatio
+                              && KeepsWidth(oldEdgeDirection, newEdgeDirection);
+                points.Add(new RnPoint(useLast ? projectedLast : projectedPrevious));
             }
 
             newEdgePoint = points.Last();
 
             if (isPrev)
                 points.Reverse();
+        }
+
+        /// <summary>
+        /// 旧エッジの両端を新しいエッジに投影しても、道路の幅が保たれるか。
+        /// 旧エッジが道路に対して斜めだと、投影した両端の間が狭くなり、道路が細くなる。
+        /// </summary>
+        private static bool KeepsWidth(Vector3 oldEdgeDirection, Vector3 newEdgeDirection)
+        {
+            var oldWidth = oldEdgeDirection.magnitude;
+            return oldWidth > MinReliableEdgeLength
+                   && Mathf.Abs(Vector3.Dot(oldEdgeDirection, newEdgeDirection.normalized)) > oldWidth * KeptWidthRatio;
         }
 
         protected static Vector3 ProjectToLine(Vector3 point, Vector3 lineOrigin, Vector3 lineDirection)

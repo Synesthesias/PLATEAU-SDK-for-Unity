@@ -27,6 +27,9 @@ namespace PLATEAU.RoadNetwork.AddSystem
     /// </summary>
     internal class RnRoadEdgeMaker : RnRoadEdgeMakerBase<RnRoad>
     {
+        /// <summary> 都市モデルから作った道路では、同じ位置の点が、わずかにずれた別の点になっていることがある（m） </summary>
+        private const float SamePointThreshold = 0.1f;
+
         RnRoad target;
 
         public RnRoadEdgeMaker(RnRoad target)
@@ -157,7 +160,7 @@ namespace PLATEAU.RoadNetwork.AddSystem
             return sideWalks.FirstOrDefault(sideWalk =>
             {
                 var points = sideWalk.InsideWay.LineString.Points;
-                return (points.First() == edgePoint || points.Last() == edgePoint) && !points.Contains(oppositeEdgePoint);
+                return (points.First() == edgePoint || points.Last() == edgePoint) && !points.Any(p => Vector3.Distance(p.Vertex, oppositeEdgePoint.Vertex) < SamePointThreshold);
             });
         }
 
