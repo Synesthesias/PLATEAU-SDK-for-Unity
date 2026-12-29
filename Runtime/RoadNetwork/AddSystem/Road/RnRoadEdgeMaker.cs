@@ -136,6 +136,31 @@ namespace PLATEAU.RoadNetwork.AddSystem
             return edgeInfo;
         }
 
+        private static RnPoint GetLeftEdgePoint(RnRoad road, bool isPrev)
+        {
+            var way = road.GetLeftWayOfLanes();
+            return isPrev ^ road.MainLanes.First().IsReversed ^ way.IsReversed ? way.LineString.Points.First() : way.LineString.Points.Last();
+        }
+
+        private static RnPoint GetRightEdgePoint(RnRoad road, bool isPrev)
+        {
+            var way = road.GetRightWayOfLanes();
+            return isPrev ^ road.MainLanes.Last().IsReversed ^ way.IsReversed ? way.LineString.Points.First() : way.LineString.Points.Last();
+        }
+
+        /// <summary>
+        /// 内側の線が、車線の端の点で終わる歩道を取得する。
+        /// 行き止まりを回り込む歩道（端の点を線の途中で通る歩道と、反対側の端の点も通る歩道）は、線の端を延ばすと道路を覆ってしまうため含めない。
+        /// </summary>
+        private static RnSideWalk FindSideWalkEndingAt(IEnumerable<RnSideWalk> sideWalks, RnPoint edgePoint, RnPoint oppositeEdgePoint)
+        {
+            return sideWalks.FirstOrDefault(sideWalk =>
+            {
+                var points = sideWalk.InsideWay.LineString.Points;
+                return (points.First() == edgePoint || points.Last() == edgePoint) && !points.Contains(oppositeEdgePoint);
+            });
+        }
+
         /// <summary>
         /// 左側の歩道のうち、端に存在するものを取得する
         /// </summary>
@@ -143,9 +168,8 @@ namespace PLATEAU.RoadNetwork.AddSystem
         private RnSideWalk FindLeftEdgeSideWalk(RnRoad road, bool isPrev, out bool isInsidePrev, out bool isOutsidePrev, out bool isStartEdge)
         {
             var sideWalks = road.SideWalks;
-            var leftWay = road.GetLeftWayOfLanes();
-            var edgePoint = (isPrev ^ road.MainLanes.First().IsReversed ^ leftWay.IsReversed) ? leftWay.LineString.Points.First() : leftWay.LineString.Points.Last();
-            var sideWalk = sideWalks.FirstOrDefault(sideWalk => sideWalk.InsideWay.Contains(edgePoint));
+            var edgePoint = GetLeftEdgePoint(road, isPrev);
+            var sideWalk = FindSideWalkEndingAt(sideWalks, edgePoint, GetRightEdgePoint(road, isPrev));
 
             if (sideWalk == null)
             {
@@ -177,9 +201,8 @@ namespace PLATEAU.RoadNetwork.AddSystem
         private RnSideWalk FindRightEdgeSideWalk(RnRoad road, bool isPrev, out bool isInsidePrev, out bool isOutsidePrev, out bool isStartEdge)
         {
             var sideWalks = road.SideWalks;
-            var rightWay = road.GetRightWayOfLanes();
-            var edgePoint = (isPrev ^ road.MainLanes.Last().IsReversed ^ rightWay.IsReversed) ? rightWay.LineString.Points.First() : rightWay.LineString.Points.Last();
-            var sideWalk = sideWalks.FirstOrDefault(sideWalk => sideWalk.InsideWay.Contains(edgePoint));
+            var edgePoint = GetRightEdgePoint(road, isPrev);
+            var sideWalk = FindSideWalkEndingAt(sideWalks, edgePoint, GetLeftEdgePoint(road, isPrev));
 
             if (sideWalk == null)
             {

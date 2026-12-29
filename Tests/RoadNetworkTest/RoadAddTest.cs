@@ -195,6 +195,30 @@ namespace Tests.RoadNetworkTest
             }
         }
 
+        [Test]
+        public void 行き止まりを回り込む歩道は延ばさない([Values] bool endsAtEdge)
+        {
+            // 歩道の内側の線が、道路の左側から行き止まりの端を通って、右端の点か、さらに右側まで続く
+            var left = new List<RnPoint> { new(new Vector3(-4, 0, 0)), new(new Vector3(-4, 0, 40)) };
+            var right = new List<RnPoint> { new(new Vector3(4, 0, 0)), new(new Vector3(4, 0, 40)) };
+            var road = new RnRoad();
+            road.AddMainLane(new RnLane(
+                new RnWay(new RnLineString(left)), new RnWay(new RnLineString(right)),
+                new RnWay(new RnLineString(new[] { left[0], right[0] })), new RnWay(new RnLineString(new[] { left[1], right[1] }))));
+            var inside = new[] { new RnPoint(new Vector3(-4, 0, 20)), left[1], right[1], new RnPoint(new Vector3(4, 0, 20)) };
+            var sideWalk = RnSideWalk.Create(road,
+                Way(new Vector3(-6, 0, 20), new Vector3(-6, 0, 42), new Vector3(6, 0, 42), new Vector3(6, 0, 20)),
+                new RnWay(new RnLineString(inside.Take(endsAtEdge ? 3 : 4))), null, null);
+            var before = sideWalk.InsideWay.Vertices.Concat(sideWalk.OutsideWay.Vertices).ToList();
+            var center = new Vector3(0, 0, 40);
+
+            RnRoadAdder.ExtendRoad(new ExtensibleRoadEdge(road.CreateRoadGroup(), false, center, Vector3.forward),
+                new Spline { center, center + Vector3.forward * 30f });
+
+            CollectionAssert.AreEqual(before, sideWalk.InsideWay.Vertices.Concat(sideWalk.OutsideWay.Vertices).ToList());
+            Assert.That(road.MainLanes[0].LeftWay.Vertices.Max(v => v.z), Is.EqualTo(70f).Within(0.01f));
+        }
+
         /// <summary> 車線の線の、行き止まりの端から 10 m の間に沿う歩道。 </summary>
         private static RnSideWalk CreateSideWalkAtEnd(RnRoad road, List<RnPoint> lanePoints, float outsideX, bool isPrev, bool isReversed)
         {
