@@ -27,7 +27,7 @@ namespace PLATEAU.RoadAdjust.RoadNetworkToMesh
                     tessContour[i].Data = rnmPoint.UV1;
                 }
                 tess.AddContour(tessContour);
-                tess.Tessellate(WindingRule.EvenOdd, ElementType.Polygons, 3, VertexCombine);
+                tess.Tessellate(WindingRule.NonZero, ElementType.Polygons, 3, VertexCombine);
                 tessMesh.Add(RnmTessSubMesh.Generate(tess, rnmContour.MaterialType, rnmContour));
             }
             
