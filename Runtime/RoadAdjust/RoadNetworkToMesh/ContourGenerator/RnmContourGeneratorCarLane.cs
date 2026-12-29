@@ -91,7 +91,8 @@ namespace PLATEAU.RoadAdjust.RoadNetworkToMesh
                 if (walks.Any(w => w.OutsideWay != null && AreTouching(side, w.OutsideWay))) continue;
                 if (walks.Any(w => w.InsideWay != null && AreTouching(side, w.InsideWay))) continue;
                 var touchingEdges = sideEdges.Where(e => AreTouching(side, e)).ToArray();
-                if(touchingEdges.Length == 0) continue;
+                // 片方の端しか歩道のエッジに接していないと、もう片方の端まで直線で閉じることになり、道路が曲がっているとカーブの内側を塗ってしまう。
+                if (!IsTouchingAnyOf(side.First(), touchingEdges) || !IsTouchingAnyOf(side.Last(), touchingEdges)) continue;
                 var calc = new RnmContourCalculator(RnmMaterialType.RoadCarLane);
                 calc.AddLine(side, Vector2.zero, Vector2.zero); // FIXME UV1は未実装
                 foreach (var touchingEdge in touchingEdges)
@@ -101,6 +102,11 @@ namespace PLATEAU.RoadAdjust.RoadNetworkToMesh
                 yield return calc.Calculate();
             }
             
+        }
+
+        private bool IsTouchingAnyOf(Vector3 point, IEnumerable<IEnumerable<Vector3>> lines)
+        {
+            return lines.Any(line => AreTouching(new[] { point }, line));
         }
 
         private bool AreTouching(IEnumerable<Vector3> a, IEnumerable<Vector3> bArg)
