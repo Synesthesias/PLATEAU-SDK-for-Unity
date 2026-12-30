@@ -315,6 +315,25 @@ namespace Tests.RoadNetworkTest
             Assert.That(contours, Has.Count.EqualTo(1), "車線の路面のほかに塗りがある");
         }
 
+        [TestCase(30f, 1, TestName = "両端が隣の歩道に接していても、大きく回り込む道路は内側を塗らない")]
+        [TestCase(0f, 2, TestName = "両端が隣の歩道に接するまっすぐな道路は、歩道がない所を車道として塗る")]
+        public void 両端が隣の歩道に接する道路(float bulge, int expectedContours)
+        {
+            var road = CreateRoad(new[] { new Vector3(-4, 0, 0), new Vector3(-4 - bulge, 0, 20), new Vector3(-4, 0, 40) }, new[] { new Vector3(4, 0, 0), new Vector3(4 - bulge, 0, 20), new Vector3(4, 0, 40) });
+            RnRoad Neighbor(float from, float to)
+            {
+                var neighbor = CreateRoad(new[] { new Vector3(-4, 0, from), new Vector3(-4, 0, to) }, new[] { new Vector3(4, 0, from), new Vector3(4, 0, to) });
+                RnSideWalk.Create(neighbor, Way(new Vector3(6, 0, from), new Vector3(6, 0, to)), Way(new Vector3(4, 0, from), new Vector3(4, 0, to)),
+                    Way(new Vector3(4, 0, from), new Vector3(6, 0, from)), Way(new Vector3(4, 0, to), new Vector3(6, 0, to)));
+                return neighbor;
+            }
+            road.SetPrevNext(Neighbor(-40, 0), Neighbor(40, 80));
+
+            var contours = new RnmContourGeneratorCarLane().GenerateCarLane(road).ToList();
+
+            Assert.That(contours, Has.Count.EqualTo(expectedContours));
+        }
+
         [Test]
         public void 一周して自分と交差する道路の歩道は車道と重なる所を除く()
         {
