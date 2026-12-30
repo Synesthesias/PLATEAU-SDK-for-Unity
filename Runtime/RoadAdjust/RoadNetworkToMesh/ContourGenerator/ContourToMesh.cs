@@ -17,6 +17,12 @@ namespace PLATEAU.RoadAdjust.RoadNetworkToMesh
             var tessMesh = new RnmTessMesh(); 
             foreach (var rnmContour in rnmContourMesh)
             {
+                if (RnmContourCutter.TryCut(rnmContour, VertexCombine, out var cutTess, out var cutContour))
+                {
+                    tessMesh.Add(RnmTessSubMesh.Generate(cutTess, cutContour.MaterialType, cutContour));
+                    continue;
+                }
+
                 var tess = new Tess();
                 int numPoint = rnmContour.Count;
                 var tessContour = new ContourVertex[numPoint];

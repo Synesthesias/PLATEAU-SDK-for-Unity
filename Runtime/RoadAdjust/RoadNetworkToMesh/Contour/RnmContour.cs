@@ -15,6 +15,9 @@ namespace PLATEAU.RoadAdjust.RoadNetworkToMesh
         public List<RnmVertex> Vertices { get; private set; }= new ();
         public RnmMaterialType MaterialType { get; set; }
         public List<IRnmTessModifier> TessModifiers { get; private set; } = new ();
+
+        /// <summary> この図形と重なっていれば、重なった所をこの図形から除く輪郭線。<see cref="RnmContourCutter"/>を参照してください。 </summary>
+        public IReadOnlyList<RnmContour> CutBy { get; set; } = Array.Empty<RnmContour>();
         
         public RnmContour(IEnumerable<RnmVertex> vertices, RnmMaterialType material) : this(material)
         {

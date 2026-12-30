@@ -298,6 +298,77 @@ namespace Tests.RoadNetworkTest
             Assert.That(contours, Has.Count.EqualTo(1), "車線の路面のほかに塗りがある");
         }
 
+        [Test]
+        public void 一周して自分と交差する道路の歩道は車道と重なる所を除く()
+        {
+            // 東へ進み、左回りに一周して、始めの直線をまたいで南へ抜ける道路。歩道は外側（右）にある
+            var center = new[] { new Vector3(0, 0, 0), new Vector3(80, 0, 0), new Vector3(80, 0, 40), new Vector3(40, 0, 40), new Vector3(40, 0, -40) };
+            Vector3[] Right(float d) => new[] { new Vector3(0, 0, -d), new Vector3(80 + d, 0, -d), new Vector3(80 + d, 0, 40 + d), new Vector3(40 - d, 0, 40 + d), new Vector3(40 - d, 0, -40) };
+            Assert.That(Right(0), Is.EqualTo(center));
+            var road = CreateRoad(Right(-4), Right(4));
+            AddSideWalk(road, Right(4), Right(10));
+
+            var mesh = GenerateMesh(road, out var materials);
+
+            var walk = materials.Single(m => m.Value == RnmMaterialType.SideWalk).Key;
+            Assert.That(Covers(mesh, walk, new Vector2(40, 0)), Is.False, "車道が交わる所");
+            Assert.That(Covers(mesh, walk, new Vector2(32, 0)), Is.False, "始めの直線の車道に、南へ抜ける側の歩道が重なる所");
+            Assert.That(Covers(mesh, walk, new Vector2(20, -7)), Is.True, "重ならない所の歩道");
+            Assert.That(Covers(mesh, walk, new Vector2(87, 20)), Is.True, "重ならない所の歩道");
+        }
+
+        [Test]
+        public void 自分と重ならない道路の歩道は形を変えない()
+        {
+            var road = CreateRoad(new[] { new Vector3(-4, 0, 0), new Vector3(-4, 0, 44), new Vector3(40, 0, 44) }, new[] { new Vector3(4, 0, 0), new Vector3(4, 0, 36), new Vector3(40, 0, 36) });
+            AddSideWalk(road, new[] { new Vector3(4, 0, 0), new Vector3(4, 0, 36), new Vector3(40, 0, 36) }, new[] { new Vector3(7, 0, 0), new Vector3(7, 0, 33), new Vector3(40, 0, 33) });
+
+            var cut = GenerateMesh(road, out _);
+            var original = GenerateMesh(road, out _, cutsSideWalks: false);
+
+            Assert.That(cut.vertices, Is.EqualTo(original.vertices));
+            Assert.That(cut.triangles, Is.EqualTo(original.triangles));
+        }
+
+        [Test]
+        public void 一周していない道路の歩道は車道が入り込んでいても形を変えない()
+        {
+            // 車道の右端が、途中で歩道の中へ細く入り込む
+            var road = CreateRoad(new[] { new Vector3(-4, 0, 0), new Vector3(-4, 0, 60) },
+                new[] { new Vector3(4, 0, 0), new Vector3(4, 0, 20), new Vector3(8, 0, 21), new Vector3(8, 0, 23), new Vector3(4, 0, 24), new Vector3(4, 0, 60) });
+            AddSideWalk(road, new[] { new Vector3(4, 0, 0), new Vector3(4, 0, 60) }, new[] { new Vector3(10, 0, 0), new Vector3(10, 0, 60) });
+
+            Assert.That(GenerateMesh(road, out _).vertices, Is.EqualTo(GenerateMesh(road, out _, cutsSideWalks: false).vertices));
+        }
+
+        private static void AddSideWalk(RnRoad road, Vector3[] inside, Vector3[] outside) =>
+            RnSideWalk.Create(road, Way(outside), Way(inside), Way(inside.First(), outside.First()), Way(inside.Last(), outside.Last()));
+
+        private static Mesh GenerateMesh(RnRoad road, out Dictionary<int, RnmMaterialType> materials, bool cutsSideWalks = true)
+        {
+            var carLanes = new RnmContourGeneratorCarLane().GenerateCarLane(road).ToArray();
+            var sideWalks = new RnmContourGeneratorSidewalk().GenerateSidewalks(road).ToArray();
+            if (cutsSideWalks)
+            {
+                foreach (var sideWalk in sideWalks) sideWalk.CutBy = carLanes;
+            }
+
+            return new ContourToMesh().Generate(new RnmContourMesh(Array.Empty<RoadReproduceSource>(), carLanes.Concat(sideWalks)), out materials);
+        }
+
+        private static bool Covers(Mesh mesh, int subMesh, Vector2 position)
+        {
+            var vertices = mesh.vertices;
+            var triangles = mesh.GetTriangles(subMesh);
+            float Side(Vector3 a, Vector3 b) => (b.x - a.x) * (position.y - a.z) - (b.z - a.z) * (position.x - a.x);
+            return Enumerable.Range(0, triangles.Length / 3).Any(i =>
+            {
+                var (a, b, c) = (vertices[triangles[i * 3]], vertices[triangles[i * 3 + 1]], vertices[triangles[i * 3 + 2]]);
+                var sides = new[] { Side(a, b), Side(b, c), Side(c, a) };
+                return sides.All(s => s > 0f) || sides.All(s => s < 0f);
+            });
+        }
+
         private static RnRoad CreateRoad(Vector3[] left, Vector3[] right)
         {
             var leftPoints = left.Select(v => new RnPoint(v)).ToList();
