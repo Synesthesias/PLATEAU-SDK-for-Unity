@@ -315,6 +315,20 @@ namespace Tests.RoadNetworkTest
             Assert.That(contours, Has.Count.EqualTo(1), "車線の路面のほかに塗りがある");
         }
 
+        [Test]
+        public void 片方の端だけが隣の歩道に接する短い道路は歩道がない所を車道として塗る()
+        {
+            var road = CreateRoad(new[] { new Vector3(-4, 0, 0), new Vector3(-4, 0, 10) }, new[] { new Vector3(4, 0, 0), new Vector3(4, 0, 10) });
+            var neighbor = CreateRoad(new[] { new Vector3(-4, 0, -40), new Vector3(-4, 0, 0) }, new[] { new Vector3(4, 0, -40), new Vector3(4, 0, 0) });
+            RnSideWalk.Create(neighbor, Way(new Vector3(6, 0, -40), new Vector3(6, 0, 0)), Way(new Vector3(4, 0, -40), new Vector3(4, 0, 0)),
+                Way(new Vector3(4, 0, -40), new Vector3(6, 0, -40)), Way(new Vector3(4, 0, 0), new Vector3(6, 0, 0)));
+            road.SetPrevNext(neighbor, null);
+
+            var contours = new RnmContourGeneratorCarLane().GenerateCarLane(road).ToList();
+
+            Assert.That(contours, Has.Count.EqualTo(2), "隣の歩道の端との間が塗られていない");
+        }
+
         [TestCase(30f, 1, TestName = "両端が隣の歩道に接していても、大きく回り込む道路は内側を塗らない")]
         [TestCase(0f, 2, TestName = "両端が隣の歩道に接するまっすぐな道路は、歩道がない所を車道として塗る")]
         public void 両端が隣の歩道に接する道路(float bulge, int expectedContours)

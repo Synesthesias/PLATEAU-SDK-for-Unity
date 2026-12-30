@@ -11,6 +11,9 @@ namespace PLATEAU.RoadAdjust.RoadNetworkToMesh
     /// </summary>
     internal class RnmContourGeneratorCarLane : IRnmContourGenerator
     {
+        /// <summary> 片方の端しか歩道のエッジに接していない線でも、車道として塗る長さの上限（m）。短ければ、直線で閉じても塗りすぎは小さい。 </summary>
+        private const float MaxOneEndTouchingLength = 15f;
+
         public RnmContourMeshList Generate(IRrTarget target)
         {
             var contourMeshList = new RnmContourMeshList();
@@ -91,8 +94,11 @@ namespace PLATEAU.RoadAdjust.RoadNetworkToMesh
                 if (walks.Any(w => w.OutsideWay != null && AreTouching(side, w.OutsideWay))) continue;
                 if (walks.Any(w => w.InsideWay != null && AreTouching(side, w.InsideWay))) continue;
                 var touchingEdges = sideEdges.Where(e => AreTouching(side, e)).ToArray();
+                if (touchingEdges.Length == 0) continue;
                 // 片方の端しか歩道のエッジに接していないと、もう片方の端まで直線で閉じることになり、道路が曲がっているとカーブの内側を塗ってしまう。
-                if (!IsTouchingAnyOf(side.First(), touchingEdges) || !IsTouchingAnyOf(side.Last(), touchingEdges)) continue;
+                // 短い線まで除くと、隣の道路との間に穴が残る。
+                var bothEndsTouch = IsTouchingAnyOf(side.First(), touchingEdges) && IsTouchingAnyOf(side.Last(), touchingEdges);
+                if (!bothEndsTouch && Length(side) > MaxOneEndTouchingLength) continue;
                 // 両端が接していても、端どうしは直線で閉じるので、輪を描くような道路では輪の内側を塗ってしまう。
                 if (DistanceFromChord(side) > touchingEdges.Max(Length)) continue;
                 var calc = new RnmContourCalculator(RnmMaterialType.RoadCarLane);
