@@ -9,3 +9,4 @@
 [assembly: InternalsVisibleTo("PLATEAU.EditModeTests")]
 [assembly: InternalsVisibleTo("PLATEAU.PlayModeTests")]
 [assembly: InternalsVisibleTo("PLATEAU.TestUtils")]
+[assembly: InternalsVisibleTo("PLATEAU.RoadNetworkTest")]

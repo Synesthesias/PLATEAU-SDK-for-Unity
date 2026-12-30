@@ -11,6 +11,9 @@ namespace PLATEAU.RoadAdjust.RoadNetworkToMesh
     /// </summary>
     internal class RnmContourGeneratorCarLane : IRnmContourGenerator
     {
+        /// <summary> 片方の端しか歩道のエッジに接していない線でも、車道として塗る長さの上限（m）。短ければ、直線で閉じても塗りすぎは小さい。 </summary>
+        private const float MaxOneEndTouchingLength = 15f;
+
         public RnmContourMeshList Generate(IRrTarget target)
         {
             var contourMeshList = new RnmContourMeshList();
@@ -91,7 +94,13 @@ namespace PLATEAU.RoadAdjust.RoadNetworkToMesh
                 if (walks.Any(w => w.OutsideWay != null && AreTouching(side, w.OutsideWay))) continue;
                 if (walks.Any(w => w.InsideWay != null && AreTouching(side, w.InsideWay))) continue;
                 var touchingEdges = sideEdges.Where(e => AreTouching(side, e)).ToArray();
-                if(touchingEdges.Length == 0) continue;
+                if (touchingEdges.Length == 0) continue;
+                // 片方の端しか歩道のエッジに接していないと、もう片方の端まで直線で閉じることになり、道路が曲がっているとカーブの内側を塗ってしまう。
+                // 短い線まで除くと、隣の道路との間に穴が残る。
+                var bothEndsTouch = IsTouchingAnyOf(side.First(), touchingEdges) && IsTouchingAnyOf(side.Last(), touchingEdges);
+                if (!bothEndsTouch && Length(side) > MaxOneEndTouchingLength) continue;
+                // 両端が接していても、端どうしは直線で閉じるので、輪を描くような道路では輪の内側を塗ってしまう。
+                if (DistanceFromChord(side) > touchingEdges.Max(Length)) continue;
                 var calc = new RnmContourCalculator(RnmMaterialType.RoadCarLane);
                 calc.AddLine(side, Vector2.zero, Vector2.zero); // FIXME UV1は未実装
                 foreach (var touchingEdge in touchingEdges)
@@ -101,6 +110,25 @@ namespace PLATEAU.RoadAdjust.RoadNetworkToMesh
                 yield return calc.Calculate();
             }
             
+        }
+
+        /// <summary> 線が、両端を結ぶ直線から最も離れる距離 </summary>
+        private static float DistanceFromChord(IEnumerable<Vector3> line)
+        {
+            var points = line.ToArray();
+            var chord = points[^1] - points[0];
+            return points.Max(p => (p - points[0] - Mathf.Clamp01(Vector3.Dot(p - points[0], chord) / Mathf.Max(chord.sqrMagnitude, 1e-6f)) * chord).magnitude);
+        }
+
+        private static float Length(IEnumerable<Vector3> line)
+        {
+            var points = line.ToArray();
+            return points.Zip(points.Skip(1), Vector3.Distance).Sum();
+        }
+
+        private bool IsTouchingAnyOf(Vector3 point, IEnumerable<IEnumerable<Vector3>> lines)
+        {
+            return lines.Any(line => AreTouching(new[] { point }, line));
         }
 
         private bool AreTouching(IEnumerable<Vector3> a, IEnumerable<Vector3> bArg)

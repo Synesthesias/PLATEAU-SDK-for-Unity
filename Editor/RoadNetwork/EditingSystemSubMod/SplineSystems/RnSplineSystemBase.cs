@@ -40,62 +40,6 @@ namespace PLATEAU.Editor.RoadNetwork.EditingSystemSubMod
         public abstract void HandleSceneGUI(Object target);
 
         /// <summary>
-        /// SplineをLineStringに変換する。
-        /// </summary>
-        protected static List<Vector3> ConvertSplineToLineStringPoints(Spline spline, float offset, bool isReversed, float distanceThreshold = 30f, float angleThreshold = 5f)
-        {
-            var destPoints = new List<Vector3>();
-
-            // 始点に頂点を追加
-            float t = isReversed ? 1f : 0f;
-            Vector3 prevPoint = spline.EvaluatePosition(t);
-            Vector3 prevTangent = spline.EvaluateTangent(t);
-            destPoints.Add(GetOffsetPointToNormalDirection(prevPoint, prevTangent, offset));
-
-            while (isReversed ? t > 0f : t < 1f)
-            {
-                // 1m毎にスプライン上の点を取ってきて、distanceThreshold以上離れているかangleThreshold以上角度が異なる場合に頂点として追加
-                spline.GetPointAtLinearDistance(t, isReversed ? -1f : 1f, out float newT);
-                var newPoint = spline.EvaluatePosition(newT);
-                var newTangent = spline.EvaluateTangent(newT);
-
-                if (Vector3.Distance(prevPoint, newPoint) > distanceThreshold || Vector3.Angle(prevTangent, newTangent) > angleThreshold)
-                {
-                    destPoints.Add(GetOffsetPointToNormalDirection(newPoint, newTangent, offset));
-                    prevPoint = newPoint;
-                    prevTangent = newTangent;
-                }
-
-                t = newT;
-
-                if (isReversed ? t <= 0f : t >= 1f)
-                {
-                    // 終点に頂点を追加
-                    var lastPoint = GetOffsetPointToNormalDirection(
-                        spline.EvaluatePosition(isReversed ? 0f : 1f),
-                        spline.EvaluateTangent(isReversed ? 0f : 1f),
-                        offset);
-
-                    // 頂点重複を避けるため、最後の点と前回の点が近い場合は最後の点を削除
-                    if (Vector3.Distance(lastPoint, prevPoint) <= 1f)
-                    {
-                        destPoints.RemoveAt(destPoints.Count - 1);
-                    }
-
-                    destPoints.Add(lastPoint);
-                }
-            }
-
-            return destPoints;
-        }
-
-        private static Vector3 GetOffsetPointToNormalDirection(Vector3 point, Vector3 tangent, float offset)
-        {
-            var normal = Vector3.Cross(tangent, Vector3.up).normalized;
-            return point + normal * offset;
-        }
-
-        /// <summary>
         /// ApplySpline内部の MergeSeparatedSideWalks
         /// </summary>
         private static void MergeSeparatedSideWalks(RnRoad road, out RnSideWalk leftSideWalk, out RnSideWalk rightSideWalk)

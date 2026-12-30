@@ -7,6 +7,9 @@ namespace PLATEAU.RoadNetwork.AddSystem
 {
     internal class RnSideWalkEdgeAligner : RnRoadEdgeMakerBase<RnSideWalk>
     {
+        /// <summary> 端での歩道の幅が分からないときに、延ばす歩道の幅（m） </summary>
+        private const float DefaultSideWalkWidth = 3f;
+
         Vector3 oldEdgeDirection;
         Vector3 oldEdgeCenter;
         Vector3 newEdgeDirection;
@@ -75,7 +78,7 @@ namespace PLATEAU.RoadNetwork.AddSystem
             RnPoint newEdgePoint = null;
             if (!scannedLineStrings.ContainsKey(way.LineString))
             {
-                AlignWayEdge(way.LineString.Points, oldEdgeCenter, oldEdgeDirection, newEdgeCenter, newEdgeDirection, out oldEdgePoint, out newEdgePoint, isPrev);
+                var runsFarAlongEdge = AlignWayEdge(way.LineString.Points, oldEdgeCenter, oldEdgeDirection, newEdgeCenter, newEdgeDirection, out oldEdgePoint, out newEdgePoint, isPrev);
 
                 if (isInside)
                 {
@@ -105,6 +108,13 @@ namespace PLATEAU.RoadNetwork.AddSystem
                         way.LineString.Points.Add(edgePoint);
                     }
                     newEdgePoint = edgePoint;
+                }
+                else if (runsFarAlongEdge && newEdgePoints.Count > 0)
+                {
+                    // 外側の線が端の辺に沿って遠くまで続くと、端での歩道の幅が線からは決まらず、車道に重なるか幅がなくなる
+                    var inside = newEdgePoints.Last().Vertex;
+                    var outward = Vector3.Dot(inside - newEdgeCenter, newEdgeDirection) < 0f ? -newEdgeDirection.normalized : newEdgeDirection.normalized;
+                    newEdgePoint.Vertex = inside + outward * DefaultSideWalkWidth;
                 }
 
                 scannedLineStrings.Add(way.LineString, (oldEdgePoint, newEdgePoint));

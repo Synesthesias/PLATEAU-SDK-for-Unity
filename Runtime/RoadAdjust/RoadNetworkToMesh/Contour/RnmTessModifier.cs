@@ -17,27 +17,34 @@ namespace PLATEAU.RoadAdjust.RoadNetworkToMesh
     /// </summary>
     internal class RnmTessModifierPileUp : IRnmTessModifier
     {
-        private Vector3[] edge;
-        private float moveHeight;
+        private readonly IReadOnlyList<Vector3[]> edges;
+        private readonly float moveHeight;
         
         /// <summary>
         /// 盛り上げる高さと、どの線に沿って側面ポリゴンを貼れば良いかを指定します。
         /// </summary>
-        public RnmTessModifierPileUp(Vector3[] edge, float moveHeight)
+        public RnmTessModifierPileUp(Vector3[] edge, float moveHeight) : this(new[] { edge }, moveHeight)
         {
-            this.edge = edge;
+        }
+
+        private RnmTessModifierPileUp(IReadOnlyList<Vector3[]> edges, float moveHeight)
+        {
+            this.edges = edges;
             this.moveHeight = moveHeight;
         }
+
+        /// <summary> 盛り上げる高さは同じで、側面ポリゴンを貼る線だけを替えたものを返します。 </summary>
+        public RnmTessModifierPileUp WithEdges(IReadOnlyList<Vector3[]> newEdges) => new(newEdges, moveHeight);
         
         public void Apply(RnmTessMesh mesh, RnmContour contour)
         {
             var modifiers = new List<IRnmTessModifier>
             {
                 // 既存のメッシュを上に移動します。
-                new RnmTessModifierMove(Vector3.up * moveHeight, contour),
-                // 盛り上げた側面にポリゴンを追加します。
-                new RnmTessModifierExtentLine(edge, Vector3.up * moveHeight)
+                new RnmTessModifierMove(Vector3.up * moveHeight, contour)
             };
+            // 盛り上げた側面にポリゴンを追加します。
+            modifiers.AddRange(edges.Select(edge => new RnmTessModifierExtentLine(edge, Vector3.up * moveHeight)));
 
             foreach (var modifier in modifiers)
             {
