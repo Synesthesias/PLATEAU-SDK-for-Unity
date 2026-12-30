@@ -76,6 +76,33 @@ namespace PLATEAU.RoadNetwork.Structure
                 intersection.ParentModel = null;
         }
 
+        internal void AddRoads(IEnumerable<RnRoad> newRoads)
+        {
+            AddDistinct(roads, newRoads, r => r.ParentModel = this);
+        }
+
+        internal void AddIntersections(IEnumerable<RnIntersection> newIntersections)
+        {
+            AddDistinct(intersections, newIntersections, i => i.ParentModel = this);
+        }
+
+        internal void AddSideWalks(IEnumerable<RnSideWalk> newSideWalks)
+        {
+            AddDistinct(sideWalks, newSideWalks, null);
+        }
+
+        private static void AddDistinct<T>(List<T> list, IEnumerable<T> items, Action<T> onAdd)
+        {
+            var contained = new HashSet<T>(list);
+            foreach (var item in items)
+            {
+                if (contained.Add(item) == false)
+                    continue;
+                onAdd?.Invoke(item);
+                list.Add(item);
+            }
+        }
+
         /// <summary>
         /// レーンの入れ替え
         /// </summary>
@@ -446,14 +473,9 @@ namespace PLATEAU.RoadNetwork.Structure
             Clear();
 
             // 道路/交差点/歩道をコピー
-            foreach (var l in model.Roads)
-                AddRoad(l);
-
-            foreach (var n in model.Intersections)
-                AddIntersection(n);
-
-            foreach (var n in model.SideWalks)
-                AddSideWalk(n);
+            AddRoads(model.Roads);
+            AddIntersections(model.Intersections);
+            AddSideWalks(model.SideWalks);
         }
 
         /// <summary>
