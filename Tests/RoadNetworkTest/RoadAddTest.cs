@@ -386,6 +386,35 @@ namespace Tests.RoadNetworkTest
             });
         }
 
+        [TestCase(0f, TestName = "幅 0 の歩道がある道路を途中で切っても、歩道の外側の線と車道の端の線は点を共有しない")]
+        [TestCase(2f, TestName = "幅のある歩道がある道路を途中で切っても、歩道の外側の線と車道の端の線は点を共有しない")]
+        public void 道路を切っても歩道の外側の線と車道の端は点を共有しない(float sideWalkWidth)
+        {
+            var road = CreateRoad(new[] { new Vector3(-4, 0, 0), new Vector3(-4, 0, 40) }, new[] { new Vector3(4, 0, 0), new Vector3(4, 0, 40) });
+            var model = new RnModel();
+            model.AddRoad(road);
+            foreach (var (inside, x) in new[] { (road.MainLanes[0].LeftWay, -4f - sideWalkWidth), (road.MainLanes[0].RightWay, 4f + sideWalkWidth) })
+            {
+                var outside = Way(new Vector3(x, 0, 0), new Vector3(x, 0, 40));
+                model.AddSideWalk(RnSideWalk.Create(road, outside, new RnWay(inside.LineString),
+                    new RnWay(new RnLineString(new[] { inside.GetPoint(0), outside.GetPoint(0) })), new RnWay(new RnLineString(new[] { inside.GetPoint(1), outside.GetPoint(1) }))));
+            }
+
+            var result = model.SliceRoadHorizontal(road, new LineSegment3D(new Vector3(-20, 0, 35), new Vector3(20, 0, 35)));
+
+            Assert.That(result.Result, Is.EqualTo(RnModelEx.RoadCutResult.Success));
+            foreach (var sliced in new[] { result.PrevRoad, result.NextRoad })
+            {
+                var carriage = sliced.MainLanes.SelectMany(l => l.BothWays).SelectMany(w => w.Points).ToHashSet();
+                Assert.That(sliced.SideWalks, Has.Count.EqualTo(2));
+                foreach (var sideWalk in sliced.SideWalks)
+                {
+                    Assert.That(sideWalk.OutsideWay.Points.Any(carriage.Contains), Is.False, "歩道を広げると車道の端も動く");
+                    Assert.That(sideWalk.InsideWay.Points.All(carriage.Contains), Is.True, "車道の端を動かしても歩道がついてこない");
+                }
+            }
+        }
+
         private static RnRoad CreateRoad(Vector3[] left, Vector3[] right)
         {
             var leftPoints = left.Select(v => new RnPoint(v)).ToList();

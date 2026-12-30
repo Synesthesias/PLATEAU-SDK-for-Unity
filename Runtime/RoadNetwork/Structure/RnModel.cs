@@ -972,14 +972,30 @@ namespace PLATEAU.RoadNetwork.Structure
             // 交点が同じでも別のRnPointになる. それを防ぐために共通テーブルを用意する
             Dictionary<Vector3, RnPoint> sharePoints = new();
 
+            // 幅0の歩道は外側の線が車道の端と重なる. 同じ点にすると歩道を広げたときに車道の端まで動くので,
+            // 車道の端と点を共有していない外側の線は別のテーブルを使う
+            Dictionary<Vector3, RnPoint> outsideSharePoints = new();
+            var carriagePoints = road.AllLanesWithMedian.SelectMany(l => l.BothWays)
+                .Concat(road.SideWalks.Select(sw => sw.InsideWay))
+                .Where(w => w != null)
+                .SelectMany(w => w.LineString.Points)
+                .ToHashSet();
+            var outsideLines = road.SideWalks.Select(sw => sw.OutsideWay)
+                .Where(w => w != null)
+                .Select(w => w.LineString)
+                .ToHashSet();
+
             void SplitByIndex(RnLineString ls, float index, out RnLineString front, out RnLineString back)
             {
+                var i = Mathf.Clamp(Mathf.FloorToInt(index), 0, ls.Points.Count - 2);
+                var isOnCarriage = carriagePoints.Contains(ls.Points[i]) && carriagePoints.Contains(ls.Points[i + 1]);
+                var table = outsideLines.Contains(ls) && isOnCarriage == false ? outsideSharePoints : sharePoints;
                 ls.SplitByIndex(index, out front, out back, v =>
                 {
-                    if (sharePoints.TryGetValue(v, out var p) == false)
+                    if (table.TryGetValue(v, out var p) == false)
                     {
                         p = new RnPoint(v);
-                        sharePoints[v] = p;
+                        table[v] = p;
                     }
                     return p;
                 });
