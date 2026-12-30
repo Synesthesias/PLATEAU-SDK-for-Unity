@@ -367,6 +367,29 @@ namespace Tests.RoadNetworkTest
             Assert.That(Covers(mesh, walk, new Vector2(87, 20)), Is.True, "重ならない所の歩道");
         }
 
+        [TestCase(1, 1)]
+        [TestCase(2, 1)]
+        public void 一周して自分と交差する道路の車線を増やしても輪の内側は塗らない(int leftCount, int rightCount)
+        {
+            // 東へ進み、左回りに一周して、始めの直線をまたいで南へ抜ける道路。
+            Vector3[] Right(float d) => new[] { new Vector3(0, 0, -d), new Vector3(80 + d, 0, -d), new Vector3(80 + d, 0, 40 + d), new Vector3(20 - d, 0, 40 + d), new Vector3(20 - d, 0, -40) };
+            var road = CreateRoad(Right(-4), Right(4));
+
+            road.CreateRoadGroup().SetLaneCount(leftCount, rightCount);
+
+            Assert.That(road.MainLanes, Has.Count.EqualTo(leftCount + rightCount));
+            var mesh = GenerateMesh(road, out var materials);
+            var carLane = materials.Single(m => m.Value == RnmMaterialType.RoadCarLane).Key;
+            Assert.That(Covers(mesh, carLane, new Vector2(50, 20)), Is.False, "輪の内側");
+            // 車線の境目の線の上を避けて、左右の車線の中を見る
+            foreach (var d in new[] { -3f, 3f })
+            {
+                Assert.That(Covers(mesh, carLane, new Vector2(50, -d)), Is.True, "始めの直線");
+                Assert.That(Covers(mesh, carLane, new Vector2(80 + d, 20)), Is.True, "一周の途中");
+                Assert.That(Covers(mesh, carLane, new Vector2(20 - d, -20)), Is.True, "一周のあと");
+            }
+        }
+
         [Test]
         public void 自分と重ならない道路の歩道は形を変えない()
         {

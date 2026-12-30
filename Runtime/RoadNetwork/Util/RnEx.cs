@@ -200,6 +200,16 @@ namespace PLATEAU.RoadNetwork.Util
                 line.AddPointOrSkip(p, noSkip ? -1 : pointSkipDistance);
             }
 
+            // 道路が一周して自分と交差する場合、そのまま補間すると下の自己交差の削除で一周が丸ごと消え、左右の線に残った輪の中まで車道になる。
+            // 一周の途中で 2 つに分けて、それぞれを補間してつなぐ。
+            if (TrySplitRoadLoop(leftVertices, rightVertices, out var first, out var second))
+            {
+                var middle = new RnPoint(Vector3.Lerp(first.Left[^1], first.Right[^1], t));
+                var before = CreateInnerLerpLineString(first.Left, first.Right, start, middle, startBorder, null, t, pointSkipDistance);
+                var after = CreateInnerLerpLineString(second.Left, second.Right, middle, end, null, endBorder, t, pointSkipDistance);
+                return new RnLineString(before.Points.Concat(after.Points.Skip(1)).ToList());
+            }
+
             AddPoint(start, true);
             var segments = GeoGraphEx.GetInnerLerpSegments(leftVertices, rightVertices, RnModel.Plane, t);
             // 1つ目の点はボーダーと重複するのでスキップ
@@ -214,6 +224,105 @@ namespace PLATEAU.RoadNetwork.Util
                 , (p1, p2, p3, p4, inter, f1, f2) => new RnPoint(Vector3.Lerp(p1, p2, f1)));
 
             return line;
+        }
+
+        /// <summary>
+        /// これより短い輪は、道路が一周しているのではなく、線の乱れとみなす(m).
+        /// </summary>
+        private const float MinRoadLoopLength = 10f;
+
+        /// <summary>
+        /// 輪の面積を長さで割った値がこれより小さい輪は、線が細く飛び出して戻っているだけで、道路が一周しているのではないとみなす(m).
+        /// </summary>
+        private const float MinRoadLoopAreaPerLength = 0.5f;
+
+        /// <summary>
+        /// 左右どちらかの線が一周して自分と交差していれば、一周の途中の向かい合う位置で左右の線を 2 つに分ける.
+        /// 分けたあとの線にも別の一周が残ることがある.
+        /// </summary>
+        private static bool TrySplitRoadLoop(IReadOnlyList<Vector3> left, IReadOnlyList<Vector3> right
+            , out (List<Vector3> Left, List<Vector3> Right) first, out (List<Vector3> Left, List<Vector3> Right) second)
+        {
+            first = second = default;
+            var isLeft = TryFindRoadLoop(left, out var from, out var to);
+            if (!isLeft && !TryFindRoadLoop(right, out from, out to))
+                return false;
+
+            var (loopLine, opposite) = isLeft ? (left, right) : (right, left);
+            var half = PointAtHalf(loopLine, ref from, to);
+            var (loopFirst, loopSecond) = SplitAt(loopLine, from, half);
+
+            // 向かいの線も一周していれば、その一周の中だけから探す
+            var hasOppositeLoop = TryFindRoadLoop(opposite, out var oppositeFrom, out var oppositeTo);
+            var (index, point) = NearestOn(opposite, loopFirst[^1], hasOppositeLoop ? oppositeFrom : 0, hasOppositeLoop ? oppositeTo : opposite.Count - 2);
+            var (oppositeFirst, oppositeSecond) = SplitAt(opposite, index, point);
+            if (loopFirst.Count < 2 || loopSecond.Count < 2 || oppositeFirst.Count < 2 || oppositeSecond.Count < 2)
+                return false;
+
+            first = isLeft ? (loopFirst, oppositeFirst) : (oppositeFirst, loopFirst);
+            second = isLeft ? (loopSecond, oppositeSecond) : (oppositeSecond, loopSecond);
+            return true;
+        }
+
+        /// <summary> 線が一周して自分と交差していれば、交差する 2 つの辺の番号を返す. </summary>
+        private static bool TryFindRoadLoop(IReadOnlyList<Vector3> line, out int from, out int to)
+        {
+            var points = line.Select(v => v.ToVector2(RnModel.Plane)).ToList();
+            for (from = 0; from < points.Count - 1; from++)
+            {
+                var length = 0f;
+                for (to = from + 2; to < points.Count - 1; to++)
+                {
+                    length += Vector2.Distance(points[to - 1], points[to]);
+                    if (length < MinRoadLoopLength)
+                        continue;
+                    if (!LineUtil.SegmentIntersection(points[from], points[from + 1], points[to], points[to + 1], out var crossing, out _, out _))
+                        continue;
+                    var loop = points.GetRange(from + 1, to - from).Prepend(crossing).ToList();
+                    if (Mathf.Abs(SignedArea(loop)) >= length * MinRoadLoopAreaPerLength)
+                        return true;
+                }
+            }
+
+            from = to = -1;
+            return false;
+        }
+
+        private static float SignedArea(IReadOnlyList<Vector2> polygon) =>
+            Enumerable.Range(0, polygon.Count).Sum(i => Vector2Ex.Cross(polygon[i] - polygon[0], polygon[(i + 1) % polygon.Count] - polygon[0])) * 0.5f;
+
+        /// <summary> from番の辺の終わりからto番の辺の始まりまでを、長さで半分に分ける位置. </summary>
+        private static Vector3 PointAtHalf(IReadOnlyList<Vector3> line, ref int from, int to)
+        {
+            var remaining = Enumerable.Range(from + 1, to - from - 1).Sum(i => Vector3.Distance(line[i], line[i + 1])) * 0.5f;
+            for (from++; from < to - 1; from++)
+            {
+                var length = Vector3.Distance(line[from], line[from + 1]);
+                if (length >= remaining)
+                    break;
+                remaining -= length;
+            }
+
+            return Vector3.MoveTowards(line[from], line[from + 1], remaining);
+        }
+
+        /// <summary> from番からto番までの辺の上で、positionに最も近い位置と、その辺の番号. </summary>
+        private static (int Index, Vector3 Point) NearestOn(IReadOnlyList<Vector3> line, Vector3 position, int from, int to)
+        {
+            return Enumerable.Range(from, to - from + 1)
+                .Select(i => (Index: i, Point: new LineSegment3D(line[i], line[i + 1]).GetNearestPoint(position)))
+                .OrderBy(x => (x.Point - position).sqrMagnitude)
+                .First();
+        }
+
+        /// <summary> 線をindex番の辺の上の位置pointで2つに分ける. どちらもpointを含む. </summary>
+        private static (List<Vector3> First, List<Vector3> Second) SplitAt(IReadOnlyList<Vector3> line, int index, Vector3 point)
+        {
+            // 点と重なる位置で分けたとき、長さ0の辺を作らない
+            static bool IsApart(Vector3 a, Vector3 b) => (a - b).sqrMagnitude > 1e-6f;
+            var first = line.Take(index + 1).Where((v, i) => i < index || IsApart(v, point)).Append(point).ToList();
+            var second = line.Skip(index + 1).Where((v, i) => i > 0 || IsApart(v, point)).Prepend(point).ToList();
+            return (first, second);
         }
 
         /// <summary>
