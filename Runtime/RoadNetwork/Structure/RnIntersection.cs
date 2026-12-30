@@ -751,7 +751,9 @@ namespace PLATEAU.RoadNetwork.Structure
             // 座標が大きいと外積の打ち消しで誤差が出るので, 最初の始点からの位置で判定する
             var origin = starts[0];
             starts = starts.Select(v => v - origin).ToList();
-            if (!IsNearlyCollinear(starts))
+            // 道路が 1 本しかつながっていないと, 始点は道路の切り口にしかなく, 幅を変えて少しでも折れると輪郭と逆の向きになる
+            var roadCount = edges.Where(e => e.Road != null).Select(e => e.Road).Distinct().Count();
+            if (roadCount != 1 && !IsNearlyCollinear(starts))
                 return starts;
 
             return edges.SelectMany(e => e.Border.Vertices).Select(v => v.ToVector2(RnModel.Plane) - origin).ToList();

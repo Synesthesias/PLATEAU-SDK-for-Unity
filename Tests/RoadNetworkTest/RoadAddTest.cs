@@ -84,6 +84,23 @@ namespace Tests.RoadNetworkTest
             Assert.That(IsClockwise(intersection), Is.True);
         }
 
+        [TestCase(1f, TestName = "道路が 1 本だけの交差点は、道路の切り口が外へ折れていても時計回りのまま")]
+        [TestCase(-1f, TestName = "道路が 1 本だけの交差点は、道路の切り口が内へ折れていても時計回りのまま")]
+        public void 道路の切り口が折れていても時計回りのまま(float middleZ)
+        {
+            // 手前の道路の幅を変えると、切り口の 3 点が一直線に並ばなくなる
+            var road = new RnRoad();
+            var middle = new Vector3(5f, 0f, middleZ);
+            var intersection = new RnIntersection();
+            intersection.AddEdge(road, Way(new Vector3(10, 0, 0), middle));
+            intersection.AddEdge(road, Way(middle, new Vector3(0, 0, 0)));
+            intersection.AddEdge(null, Way(new Vector3(0, 0, 0), new Vector3(0, 0, 10), new Vector3(10, 0, 10), new Vector3(10, 0, 0)));
+
+            intersection.Align();
+
+            Assert.That(IsClockwise(intersection), Is.True);
+        }
+
         [TestCase(-0.004f, TestName = "始点がほぼ一直線で、最初の始点から同じ距離に始点が 2 つあっても、整列を繰り返して向きが入れ替わらない")]
         [TestCase(-0.003f, TestName = "始点がほぼ一直線のとき、整列を繰り返して向きが入れ替わらない")]
         public void 整列を繰り返しても向きが入れ替わらない(float lastStartZ)
