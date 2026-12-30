@@ -127,11 +127,12 @@ namespace PLATEAU.RoadNetwork.AddSystem
             RnSideWalk leftSideWalk = null, rightSideWalk = null;
             if (edgeInfo.LeftSideWalkEdge != null)
             {
-                var startEdge = new RnWay(new RnLineString(edgeInfo.LeftSideWalkEdge.LineString.Points));
+                // 交差点の歩道エッジの向きは一定ではないので、車道と共有する点が最後に来るようにそろえる
+                var edgePoints = OrderSideWalkEdge(edgeInfo.LeftSideWalkEdge, edgeInfo.Neighbor.Border.Points.First(), false);
+                var startEdge = new RnWay(new RnLineString(edgePoints));
                 startEdge.IsReversed = true;
-                // 交差点の歩道エッジは時計回りのはず
-                var outsideWay = new RnWay(new RnLineString(new List<RnPoint>() { edgeInfo.LeftSideWalkEdge.Points.First() }));
-                var insideWay = new RnWay(new RnLineString(new List<RnPoint>() { edgeInfo.LeftSideWalkEdge.Points.Last() }));
+                var outsideWay = new RnWay(new RnLineString(new List<RnPoint>() { edgePoints.First() }));
+                var insideWay = new RnWay(new RnLineString(new List<RnPoint>() { edgePoints.Last() }));
                 var sideWalk = RnSideWalk.Create(road, outsideWay, insideWay, startEdge, null);
                 road.AddSideWalk(sideWalk);
                 network.AddSideWalk(sideWalk);
@@ -141,11 +142,11 @@ namespace PLATEAU.RoadNetwork.AddSystem
             }
             if (edgeInfo.RightSideWalkEdge != null)
             {
-                var startEdge = new RnWay(new RnLineString(edgeInfo.RightSideWalkEdge.LineString.Points));
+                var edgePoints = OrderSideWalkEdge(edgeInfo.RightSideWalkEdge, edgeInfo.Neighbor.Border.Points.Last(), true);
+                var startEdge = new RnWay(new RnLineString(edgePoints));
                 startEdge.IsReversed = true;
-                // 交差点の歩道エッジは時計回りのはず
-                var outsideWay = new RnWay(new RnLineString(new List<RnPoint>() { edgeInfo.RightSideWalkEdge.Points.Last() }));
-                var insideWay = new RnWay(new RnLineString(new List<RnPoint>() { edgeInfo.RightSideWalkEdge.LineString.Points.First() }));
+                var outsideWay = new RnWay(new RnLineString(new List<RnPoint>() { edgePoints.Last() }));
+                var insideWay = new RnWay(new RnLineString(new List<RnPoint>() { edgePoints.First() }));
                 var sideWalk = RnSideWalk.Create(road, outsideWay, insideWay, startEdge, null);
                 road.AddSideWalk(sideWalk);
                 network.AddSideWalk(sideWalk);
@@ -204,6 +205,14 @@ namespace PLATEAU.RoadNetwork.AddSystem
 
             addedRoad = centerRoad;
             return new List<RnRoadBase>() { centerRoad.Prev, centerRoad };
+        }
+
+        /// <summary> 歩道の端の線の点を、車道と共有する点が先頭か末尾に来るように並べる </summary>
+        private static List<RnPoint> OrderSideWalkEdge(RnWay sideWalkEdge, RnPoint sharedPoint, bool sharedPointFirst)
+        {
+            var points = sideWalkEdge.LineString.Points.ToList();
+            if ((sharedPointFirst ? points.Last() : points.First()) == sharedPoint) points.Reverse();
+            return points;
         }
 
         /// <summary>

@@ -27,6 +27,9 @@ namespace PLATEAU.RoadNetwork.AddSystem
     /// </summary>
     public class RnIntersectionEdgeMaker : RnRoadEdgeMakerBase<RnIntersection>
     {
+        /// <summary> 歩道の端の線がボーダーにこれより長く重なるとき、ボーダーの上へ続いているとみなす（m） </summary>
+        private const float OverlapThreshold = 0.1f;
+
         RnIntersection target;
 
         public RnIntersectionEdgeMaker(RnIntersection target)
@@ -94,12 +97,12 @@ namespace PLATEAU.RoadNetwork.AddSystem
                     continue;
 
                 // ボーダーから見て右側のエッジだけ使用。ボーダーは時計回りのはずなので、最後の点がエッジに含まれているかで判定
-                if (isStartEdge && sideWalk.StartEdgeWay.LineString.Points.Contains(neighbor.Border.Points.Last()))
+                if (isStartEdge && sideWalk.StartEdgeWay.LineString.Points.Contains(neighbor.Border.Points.Last()) && !OverlapsBorder(sideWalkEdge, neighbor.Border.Points.Last(), neighbor.Border.Points.First()))
                 {
                     rightSideWalkEdge = sideWalk.StartEdgeWay;
                     break;
                 }
-                if (!isStartEdge && sideWalk.EndEdgeWay.LineString.Points.Contains(neighbor.Border.Points.Last()))
+                if (!isStartEdge && sideWalk.EndEdgeWay.LineString.Points.Contains(neighbor.Border.Points.Last()) && !OverlapsBorder(sideWalkEdge, neighbor.Border.Points.Last(), neighbor.Border.Points.First()))
                 {
                     rightSideWalkEdge = sideWalk.EndEdgeWay;
                     break;
@@ -120,16 +123,26 @@ namespace PLATEAU.RoadNetwork.AddSystem
                     continue;
 
                 // ボーダーから見て左側のエッジだけ使用。ボーダーは時計回りのはずなので、最初の点がエッジに含まれているかで判定
-                if (isStartEdge && sideWalk.StartEdgeWay.LineString.Points.Contains(neighbor.Border.Points.First()))
+                if (isStartEdge && sideWalk.StartEdgeWay.LineString.Points.Contains(neighbor.Border.Points.First()) && !OverlapsBorder(sideWalkEdge, neighbor.Border.Points.First(), neighbor.Border.Points.Last()))
                 {
                     return sideWalk.StartEdgeWay;
                 }
-                if (!isStartEdge && sideWalk.EndEdgeWay.LineString.Points.Contains(neighbor.Border.Points.First()))
+                if (!isStartEdge && sideWalk.EndEdgeWay.LineString.Points.Contains(neighbor.Border.Points.First()) && !OverlapsBorder(sideWalkEdge, neighbor.Border.Points.First(), neighbor.Border.Points.Last()))
                 {
                     return sideWalk.EndEdgeWay;
                 }
             }
             return null;
+        }
+
+        /// <summary>
+        /// 歩道の端の線が、ボーダーの端の点から外側ではなく、ボーダーの上へ続いているか。
+        /// そのような線から歩道を延ばすと、車道を覆ってしまう。
+        /// </summary>
+        private static bool OverlapsBorder(RnWay sideWalkEdge, RnPoint sharedPoint, RnPoint oppositePoint)
+        {
+            var alongBorder = (oppositePoint.Vertex - sharedPoint.Vertex).normalized;
+            return sideWalkEdge.LineString.Points.Any(p => Vector3.Dot(p.Vertex - sharedPoint.Vertex, alongBorder) > OverlapThreshold);
         }
 
         private bool IsBorderOnEdge(RnWay border, Vector3 edgeLineOrigin, Vector3 edgeLineDirection)

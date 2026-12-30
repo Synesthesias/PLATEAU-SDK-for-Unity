@@ -415,6 +415,65 @@ namespace Tests.RoadNetworkTest
             }
         }
 
+        [TestCase(false, false, TestName = "交差点の左の歩道の端の線が外側から始まっていても、足した道路の外側に歩道が付く")]
+        [TestCase(false, true, TestName = "交差点の左の歩道の端の線が車道側から始まっていても、足した道路の外側に歩道が付く")]
+        [TestCase(true, false, TestName = "交差点の右の歩道の端の線が外側から始まっていても、足した道路の外側に歩道が付く")]
+        [TestCase(true, true, TestName = "交差点の右の歩道の端の線が車道側から始まっていても、足した道路の外側に歩道が付く")]
+        public void 交差点から足した道路の歩道は車道の外側に付く(bool isRight, bool startsAtCarriage)
+        {
+            var road = AddRoadToIntersectionWithSideWalk(isRight, 3f, startsAtCarriage);
+
+            var sideWalk = road.SideWalks.Single();
+            var side = isRight ? 1f : -1f;
+            Assert.That(sideWalk.InsideWay.Vertices.Select(v => v.x * side), Is.All.EqualTo(5f).Within(0.01f));
+            Assert.That(sideWalk.OutsideWay.Vertices.Select(v => v.x * side), Is.All.EqualTo(8f).Within(0.01f));
+        }
+
+        [Test]
+        public void 交差点の歩道の端の線が空いた辺に重なるときは足した道路に歩道を付けない([Values] bool isRight, [Values] bool startsAtCarriage)
+        {
+            var road = AddRoadToIntersectionWithSideWalk(isRight, -3f, startsAtCarriage);
+
+            Assert.That(road.SideWalks, Is.Empty, "歩道が車道を覆う");
+            Assert.That(road.MainLanes.Single().LeftWay.Vertices.Select(v => v.x), Is.All.EqualTo(-5f).Within(0.01f));
+            Assert.That(road.MainLanes.Single().RightWay.Vertices.Select(v => v.x), Is.All.EqualTo(5f).Within(0.01f));
+        }
+
+        /// <summary>
+        /// 一辺 10 m の交差点の、+z 側の空いた辺から道路を足す。
+        /// 交差点の片側には歩道があり、その端の線は、空いた辺の端から外側へ edgeLength だけ続く（負なら空いた辺の上へ続く）。
+        /// </summary>
+        private static RnRoad AddRoadToIntersectionWithSideWalk(bool isRight, float edgeLength, bool startsAtCarriage)
+        {
+            var frontLeft = new RnPoint(new Vector3(-5, 0, 0));
+            var frontRight = new RnPoint(new Vector3(5, 0, 0));
+            var backLeft = new RnPoint(new Vector3(-5, 0, -10));
+            var backRight = new RnPoint(new Vector3(5, 0, -10));
+            var intersection = new RnIntersection();
+            intersection.AddEdge(null, new RnWay(new RnLineString(new[] { backLeft, frontLeft })));
+            intersection.AddEdge(null, new RnWay(new RnLineString(new[] { frontLeft, frontRight })));
+            intersection.AddEdge(null, new RnWay(new RnLineString(new[] { frontRight, backRight })));
+            intersection.AddEdge(null, new RnWay(new RnLineString(new[] { backRight, backLeft })));
+            var model = new RnModel();
+            model.AddIntersection(intersection);
+
+            var side = isRight ? 1f : -1f;
+            var outerFront = new RnPoint(new Vector3((5f + edgeLength) * side, 0, 0));
+            var outerBack = new RnPoint(new Vector3(8f * side, 0, -10));
+            var edge = new[] { outerFront, isRight ? frontRight : frontLeft };
+            var sideWalk = RnSideWalk.Create(intersection,
+                new RnWay(new RnLineString(new[] { outerFront, outerBack })),
+                new RnWay(new RnLineString(new[] { isRight ? frontRight : frontLeft, isRight ? backRight : backLeft })),
+                new RnWay(new RnLineString(startsAtCarriage ? edge.Reverse() : edge)), null);
+            intersection.AddSideWalk(sideWalk);
+            model.AddSideWalk(sideWalk);
+
+            var front = intersection.Edges.Single(e => e.Border.Vertices.All(v => v.z == 0f));
+            RnRoadAdder.AddRoadAlongSpline(model, new ExtensibleIntersectionEdge(intersection, front, 0, Vector3.zero, Vector3.forward),
+                new Spline { Vector3.zero, Vector3.forward * 20f, Vector3.forward * 40f }, out var road);
+            return road;
+        }
+
         private static RnRoad CreateRoad(Vector3[] left, Vector3[] right)
         {
             var leftPoints = left.Select(v => new RnPoint(v)).ToList();
